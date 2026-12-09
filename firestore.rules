@@ -1,0 +1,72 @@
+rules_version = '2';
+// Alucines - reglas propuestas por Seguridad de apps (2026-12-09), sobre el borrador de plan-tecnico.md 3.3.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function logueado() { return request.auth != null; }
+    function verificado() { return logueado() && request.auth.token.email_verified == true; }
+    function yo() { return /databases/$(database)/documents/tiendas/alucines/miembros/$(request.auth.uid); }
+    function miembro() { return verificado() && exists(yo()) && get(yo()).data.activo == true; }
+    function admin() { return miembro() && get(yo()).data.rol == 'admin'; }
+    function d() { return request.resource.data; }
+    // Firma: quien crea o cambia queda anotado y no puede poner a otra persona.
+    function firmaAlCrear() { return d().creadoPor == request.auth.uid && d().actualizadoPor == request.auth.uid; }
+    function firmaAlCambiar() { return d().creadoPor == resource.data.creadoPor && d().actualizadoPor == request.auth.uid; }
+    function textosCortos() { return !('notas' in d()) || (d().notas is string && d().notas.size() <= 2000); }
+
+    match /tiendas/alucines/solicitudes/{uid} {
+      allow create: if verificado() && request.auth.uid == uid && !exists(yo())
+        && d().keys().hasOnly(['correo', 'nombre', 'creado'])
+        && d().correo == request.auth.token.email
+        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60;
+      allow read: if (logueado() && request.auth.uid == uid) || admin();
+      allow delete: if admin() || (logueado() && request.auth.uid == uid);
+      allow update: if false;
+    }
+
+    match /tiendas/alucines/miembros/{uid} {
+      allow read: if (logueado() && request.auth.uid == uid) || miembro();
+      allow create, update: if admin()
+        && d().keys().hasOnly(['correo', 'nombre', 'rol', 'activo', 'aprobadoPor', 'aprobadoEl'])
+        && d().rol in ['admin', 'vendedora'] && d().activo is bool
+        && d().aprobadoPor == request.auth.uid
+        && (uid != request.auth.uid || (d().rol == 'admin' && d().activo == true)); // nadie se quita su propio acceso
+      allow delete: if admin() && uid != request.auth.uid;
+    }
+
+    match /tiendas/alucines/fotos/{id} {
+      allow read: if miembro();
+      allow delete: if admin();
+      allow create: if miembro() && firmaAlCrear()
+        && d().keys().hasOnly(['dato', 'tipo', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().dato is string && d().dato.size() < 900000
+        && d().dato.matches('^data:image/(jpeg|png|webp);base64,.*');
+      allow update: if false;
+    }
+
+    // Bitácora: solo se agrega; nadie la cambia ni la borra.
+    match /tiendas/alucines/bitacora/{id} {
+      allow read: if admin();
+      allow create: if miembro() && d().creadoPor == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /tiendas/alucines/{col}/{id} {
+      allow read: if miembro() && col in ['ajustes', 'productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
+        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos'];
+      allow create: if miembro() && col in ['productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
+        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos']
+        && firmaAlCrear() && textosCortos();
+      allow update: if miembro() && col in ['productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
+        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos']
+        && firmaAlCambiar() && textosCortos();
+      // Borrar de verdad solo admin (la app usa "papelera": borrado: true).
+      allow delete: if admin() && col in ['productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
+        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos'];
+    }
+    match /tiendas/alucines/ajustes/{id} {
+      allow create, update: if admin() && id == 'general';
+    }
+
+    match /{todo=**} { allow read, write: if false; }
+  }
+}

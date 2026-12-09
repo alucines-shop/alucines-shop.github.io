@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com https://www.gstatic.com; frame-src 'none'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alucines Shop</title>
+<meta name="description" content="Control privado de Alucines Shop: inventario, ventas, abonos y más.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d0b10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-48.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alucines">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/sky.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body class="cielo arrancando">
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<!-- Pantalla de arranque -->
+<div id="splash" class="splash" role="status" aria-label="Cargando Alucines Shop">
+  <div class="splash-mono"><img src="img/muneco.jpg" alt=""></div>
+  <div class="splash-nombre">ALUCINES<span>SHOP</span></div>
+  <div class="splash-lema">American Collection · Original imports</div>
+</div>
+
+<!-- Entrar / crear cuenta / esperar -->
+<main id="acceso" class="acceso" hidden>
+  <img class="acceso-logo" src="img/logo.jpg" alt="Alucines Shop">
+
+  <form class="tarjeta" id="f-entrar" novalidate>
+    <h1>Entrar</h1>
+    <div class="fld"><label for="e-correo">Correo</label><input id="e-correo" type="email" autocomplete="username" inputmode="email" required></div>
+    <div class="fld"><label for="e-pass">Contraseña</label><input id="e-pass" type="password" autocomplete="current-password" required></div>
+    <button class="btn pri block" type="submit">Entrar</button>
+    <p class="msg" id="e-msg" role="status"></p>
+    <div class="links">
+      <button class="linkbtn" type="button" data-ir="f-crear">Crear mi cuenta</button>
+      <button class="linkbtn" type="button" id="e-olvide">Olvidé mi contraseña</button>
+    </div>
+  </form>
+
+  <form class="tarjeta" id="f-crear" novalidate hidden>
+    <h1>Crear mi cuenta</h1>
+    <div class="fld"><label for="c-nombre">Tu nombre</label><input id="c-nombre" type="text" autocomplete="name" maxlength="60" required></div>
+    <div class="fld"><label for="c-correo">Correo</label><input id="c-correo" type="email" autocomplete="username" inputmode="email" required></div>
+    <div class="fld"><label for="c-pass">Contraseña (10 letras o números como mínimo)</label><input id="c-pass" type="password" autocomplete="new-password" minlength="10" required></div>
+    <button class="btn pri block" type="submit">Crear mi cuenta</button>
+    <p class="msg" id="c-msg" role="status"></p>
+    <p class="nota">Al crearla te llega un correo para confirmarla. Después, la administradora aprueba tu acceso.</p>
+    <div class="links"><button class="linkbtn" type="button" data-ir="f-entrar">Ya tengo cuenta</button></div>
+  </form>
+
+  <section class="tarjeta" id="p-verificar" hidden>
+    <h1>Confirma tu correo</h1>
+    <p>Te mandamos un correo a <b id="v-correo"></b>. Abre el enlace que viene ahí (revisa también “Spam”) y luego toca el botón.</p>
+    <button class="btn pri block" type="button" id="v-listo">Ya lo confirmé</button>
+    <button class="btn block" type="button" id="v-reenviar">Mandar el correo otra vez</button>
+    <p class="msg" id="v-msg" role="status"></p>
+    <div class="links"><button class="linkbtn" type="button" data-salir>Salir</button></div>
+  </section>
+
+  <section class="tarjeta" id="p-espera" hidden>
+    <h1>Tu cuenta espera aprobación</h1>
+    <p>Listo, <b id="w-nombre"></b>. Avísale a la administradora para que apruebe tu acceso. En cuanto lo haga, entras solo.</p>
+    <details class="tecnico"><summary>Datos para la administradora</summary>
+      <p>Código de la cuenta:</p><code id="w-uid"></code>
+      <button class="btn sm" type="button" id="w-copiar">Copiar código</button>
+    </details>
+    <p class="msg" id="w-msg" role="status"></p>
+    <div class="links"><button class="linkbtn" type="button" data-salir>Salir</button></div>
+  </section>
+</main>
+
+<!-- La app -->
+<div id="app" hidden>
+  <header class="top">
+    <img class="top-logo" src="img/logo.jpg" alt="">
+    <div class="top-tit"><b id="top-titulo">Inicio</b><span id="top-quien"></span></div>
+    <span class="demo-tag" id="demo-tag" hidden>MODO PRUEBA</span>
+  </header>
+  <main id="vista" class="vista" tabindex="-1"></main>
+  <nav class="barra" id="barra" aria-label="Secciones">
+    <button type="button" data-t="inicio"><span class="ico">🦩</span>Inicio</button>
+    <button type="button" data-t="inventario"><span class="ico">👟</span>Inventario</button>
+    <button type="button" data-t="vender" class="vender"><span class="ico">🛍️</span>Vender</button>
+    <button type="button" data-t="clientas"><span class="ico">👩</span>Clientas</button>
+    <button type="button" data-t="mas"><span class="ico">☰</span>Más</button>
+  </nav>
+</div>
+
+<div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+</body>
+</html>
