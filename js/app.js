@@ -4,6 +4,9 @@
 import { firebaseConfig } from './config.js';
 import { createStore } from './store.js';
 
+// Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
+if (window.top !== window.self) { document.body.hidden = true; throw new Error('La app no se abre dentro de otra página.'); }
+
 // Modo prueba solo en la computadora de pruebas: en el sitio publicado ?demo=1 no hace nada.
 const ES_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const QS = new URLSearchParams(location.search);
@@ -34,7 +37,7 @@ const errorFirebase = e => ({
   'auth/invalid-credential': 'El correo o la contraseña no coinciden.',
   'auth/invalid-email': 'Revisa que el correo esté bien escrito.',
   'auth/missing-password': 'Escribe tu contraseña.',
-  'auth/email-already-in-use': 'Ese correo ya tiene cuenta. Toca “Ya tengo cuenta” para entrar.',
+  'auth/email-already-in-use': 'No se pudo crear la cuenta con ese correo. Si ya tienes una, toca “Ya tengo cuenta”.',
   'auth/weak-password': 'La contraseña es muy corta. Usa 10 letras o números como mínimo.',
   'auth/password-does-not-meet-requirements': 'La contraseña debe tener 10 letras o números como mínimo.',
   'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos y vuelve a intentar.',
@@ -78,19 +81,27 @@ function alCambiarCuenta(u) {
     const antes = miembro && miembro.activo;
     miembro = m;
     if (m && m.activo) { if (!antes) entrarApp(); return; }
-    if (antes) avisar('Tu acceso fue retirado.');
+    if (antes) {
+      // Le quitaron el acceso: se deja de escuchar todo y se limpia la pantalla.
+      store.cancelar(); escuchando = false; S.solicitudes = []; S.miembros = [];
+      $('#vista').replaceChildren(); avisar('Tu acceso fue retirado.');
+    }
     $('#app').hidden = true;
-    await esperarAprobacion();
-  }, () => esperarAprobacion());
+    await esperarAprobacion(m);
+  }, () => esperarAprobacion(null));
 }
 
-async function esperarAprobacion() {
+// m = su registro de miembro: null si nunca lo han aprobado; con activo: false si lo rechazaron o le quitaron el acceso.
+async function esperarAprobacion(m) {
   $('#w-nombre').textContent = yo.nombre || yo.email;
   $('#w-uid').textContent = yo.uid;
+  $('#w-titulo').textContent = m ? 'Tu cuenta no tiene acceso' : 'Tu cuenta espera aprobación';
+  $('#w-texto-espera').hidden = !!m; $('#w-texto-sin').hidden = !m;
   mostrarAcceso('p-espera');
+  if (m) return;   // rechazada o sin acceso: no vuelve a pedir sola
   try {
     if (!(await store.miSolicitud(yo.uid))) await store.pedirAcceso(yo.uid, yo.nombre || yo.email.split('@')[0], yo.email);
-  } catch (e) { console.warn(e); /* si ya es miembro inactivo, las reglas no dejan pedir de nuevo */ }
+  } catch (e) { console.warn(e); }
 }
 
 // ===== Formularios de acceso =====
@@ -129,13 +140,22 @@ $('#v-reenviar').addEventListener('click', async () => {
   try { await store.reenviarCorreo(); mensaje('#v-msg', 'Listo, te lo mandamos otra vez.', 'ok'); }
   catch (e) { mensaje('#v-msg', errorFirebase(e)); }
 });
+$('#w-borrar').addEventListener('click', async () => {
+  if (!confirm('¿Borrar tu cuenta? Se borran tu nombre y tu correo de la app. Esto no se puede deshacer.')) return;
+  try { await store.borrarMiCuenta(); if (!DEMO) location.reload(); }
+  catch (e) {
+    if (e && e.code === 'auth/requires-recent-login') mensaje('#w-msg', 'Por seguridad, sal, vuelve a entrar y toca “Borrar mi cuenta” otra vez.');
+    else mensaje('#w-msg', 'No se pudo borrar. Intenta otra vez.');
+  }
+});
 $('#w-copiar').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(yo.uid); mensaje('#w-msg', 'Código copiado.', 'ok'); }
   catch { mensaje('#w-msg', 'No se pudo copiar; selecciónalo y cópialo a mano.'); }
 });
 
 async function salir() {
-  await store.salir();
+  const limpio = await store.salir();
+  if (!limpio) alert('Saliste, pero la app sigue abierta en otra pestaña o ventana. Ciérrala para que no quede ninguna copia de los datos en este aparato.');
   if (!DEMO) location.reload();
 }
 
@@ -148,8 +168,10 @@ function entrarApp() {
   quitarSplash();
   if (!escuchando) {
     escuchando = true;
-    if (esAdmin()) store.listen('solicitudes', l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
-    store.listen('miembros', l => { S.miembros = l; pintar(); }, e => console.warn(e));
+    if (esAdmin()) {   // solo un administrador ve quién pide entrar y la lista de cuentas
+      store.listen('solicitudes', l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
+      store.listen('miembros', l => { S.miembros = l; pintar(); }, e => console.warn(e));
+    }
   }
   ir(pestana);
 }
@@ -196,7 +218,7 @@ const VISTAS = {
     return [
       h('p', { class: 'saludo' }, `Hola${nombre ? ', ' + nombre : ''} 🦩`),
       h('p', { class: 'fecha' }, fecha),
-      avisos.length && h('div', { class: 'mosaicos', style: 'margin-bottom:12px' }, avisos),
+      avisos.length && h('div', { class: 'mosaicos separa' }, avisos),
       h('div', { class: 'mosaicos' },
         mosaico({ ico: '🛍️', tit: 'Vendido hoy', dato: dinero(0), sub: '0 piezas', color: 'rosa', onclick: () => ir('vender') }),
         mosaico({ ico: '💚', tit: 'Ganancia real', dato: dinero(0), sub: 'Este mes', color: 'verde' }),
@@ -228,46 +250,61 @@ const VISTAS = {
         esAdmin() && mosaico({ ico: '🔐', tit: 'Cuentas', sub: S.solicitudes.length ? `${S.solicitudes.length} por aprobar` : 'Quién puede entrar',
           color: S.solicitudes.length ? 'rojo' : '', onclick: () => abrir('cuentas') }),
       ),
-      h('div', { style: 'margin-top:22px;text-align:center' }, h('button', { type: 'button', class: 'btn mal', onclick: salir }, 'Salir')),
+      h('div', { class: 'centro' }, h('button', { type: 'button', class: 'btn mal', onclick: salir }, 'Salir')),
     ];
   },
   cuentas() {
     if (!esAdmin()) return pronto('🔐', 'Solo un administrador puede ver las cuentas.');
     const fila = (ico, titulo, detalle, ...btns) => h('div', { class: 'fila' }, h('span', { class: 'f-ico' }, ico),
       h('div', { class: 'f-txt' }, h('b', null, titulo), h('span', null, detalle)), h('div', { class: 'f-btns' }, btns));
-    const pend = S.solicitudes.map(s => fila('🙋', s.nombre || 'Sin nombre', s.correo || '',
-      h('button', { type: 'button', class: 'btn sm ok', onclick: () => aprobar(s) }, 'Aprobar'),
-      h('button', { type: 'button', class: 'btn sm mal', onclick: () => rechazar(s) }, 'Rechazar')));
+    const pend = S.solicitudes.map(s => {
+      const rol = h('select', { 'aria-label': 'Qué puede hacer', class: 'rol' },
+        h('option', { value: 'vendedora', selected: true }, 'Vendedora (vende y aparta)'),
+        h('option', { value: 'admin' }, 'Administrador (puede todo)'));
+      return fila('🙋', s.nombre || 'Sin nombre', s.correo || '', rol,
+        h('button', { type: 'button', class: 'btn sm ok', onclick: () => aprobar(s, rol.value) }, 'Aprobar'),
+        h('button', { type: 'button', class: 'btn sm mal', onclick: () => rechazar(s) }, 'Rechazar'));
+    });
     const ord = [...S.miembros].sort((a, b) => (b.activo - a.activo) || String(a.nombre).localeCompare(String(b.nombre)));
     const bien = ord.map(m => fila(m.activo ? '✅' : '⛔', m.nombre || m.correo,
       `${m.correo || ''} · ${m.rol === 'admin' ? 'Administrador' : 'Vendedora'}${m.activo ? '' : ' · sin acceso'}`,
       m.id === yo.uid ? h('span', { class: 'm-sub' }, 'Eres tú')
+        : m.activo && m.rol === 'admin' ? h('span', { class: 'm-sub' }, 'Administrador: solo se quita en la consola de Firebase')
         : m.activo ? h('button', { type: 'button', class: 'btn sm mal', onclick: () => cambiarAcceso(m, false) }, 'Quitar acceso')
           : h('button', { type: 'button', class: 'btn sm', onclick: () => cambiarAcceso(m, true) }, 'Devolver acceso')));
     return [
       h('button', { type: 'button', class: 'linkbtn', onclick: () => { subvista = null; pintar(); } }, '← Volver a Más'),
       h('div', { class: 'dos-lados' },
         h('section', { class: 'lado pend' }, h('h3', null, 'Esperan aprobación'), pend.length ? pend : h('p', { class: 'vacio' }, 'Nadie está esperando.')),
-        h('section', { class: 'lado bien' }, h('h3', null, 'Con acceso'), bien.length ? bien : h('p', { class: 'vacio' }, 'Sin cuentas todavía.'))),
-      h('p', { class: 'nota', style: 'margin-top:14px' }, 'Aprueba solo a personas que conoces. Al aprobar, la cuenta puede ver y registrar todo el negocio.'),
+        h('section', { class: 'lado bien' }, h('h3', null, 'Cuentas registradas'), bien.length ? bien : h('p', { class: 'vacio' }, 'Sin cuentas todavía.'))),
+      h('p', { class: 'nota arriba' }, 'Aprueba solo a personas que conoces. “Vendedora” puede vender y apartar; “Administrador” además aprueba cuentas y cambia ajustes.'),
     ];
   },
   pronto: () => pronto('✨', 'Este apartado viene muy pronto.'),
 };
 
-async function aprobar(s) {
-  if (!confirm(`¿Dar acceso a ${s.nombre} (${s.correo})? Podrá ver y registrar todo el negocio.`)) return;
+async function aprobar(s, rol) {
+  rol = rol === 'admin' ? 'admin' : 'vendedora';
+  const que = rol === 'admin' ? 'como ADMINISTRADOR (podrá hacer todo, también aprobar cuentas)' : 'como vendedora';
+  if (!confirm(`¿Dar acceso a ${s.nombre} (${s.correo}) ${que}?`)) return;
   try {
     await store.commit([
-      { t: 'set', c: 'miembros', id: s.id, data: { correo: s.correo, nombre: s.nombre, rol: 'admin', activo: true, aprobadoPor: yo.uid, aprobadoEl: store.ahora() } },
+      { t: 'set', c: 'miembros', id: s.id, data: { correo: s.correo, nombre: s.nombre, rol, activo: true, aprobadoPor: yo.uid, aprobadoEl: store.ahora() } },
       { t: 'del', c: 'solicitudes', id: s.id },
     ]);
     avisar(`${s.nombre} ya tiene acceso ✅`);
   } catch (e) { console.warn(e); avisar('No se pudo aprobar. Intenta otra vez.'); }
 }
 async function rechazar(s) {
-  if (!confirm(`¿Rechazar la solicitud de ${s.nombre}?`)) return;
-  try { await store.commit([{ t: 'del', c: 'solicitudes', id: s.id }]); avisar('Solicitud rechazada.'); }
+  if (!confirm(`¿Rechazar la solicitud de ${s.nombre}? Ya no podrá volver a pedir acceso (puedes dárselo después desde “Cuentas registradas”).`)) return;
+  try {
+    // Se guarda como cuenta "sin acceso" para que no vuelva a pedir sola (las reglas lo impiden).
+    await store.commit([
+      { t: 'set', c: 'miembros', id: s.id, data: { correo: s.correo, nombre: s.nombre, rol: 'vendedora', activo: false, aprobadoPor: yo.uid, aprobadoEl: store.ahora() } },
+      { t: 'del', c: 'solicitudes', id: s.id },
+    ]);
+    avisar('Solicitud rechazada.');
+  }
   catch (e) { console.warn(e); avisar('No se pudo rechazar. Intenta otra vez.'); }
 }
 async function cambiarAcceso(m, activo) {

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Alucines - reglas propuestas por Seguridad de apps (2026-12-09), sobre el borrador de plan-tecnico.md 3.3.
+// Alucines - reglas propuestas por Seguridad de apps (2026-12-09), revisión del esqueleto (commit 4c92ad8) + P3: solo admin lee todos los miembros.
 service cloud.firestore {
   match /databases/{database}/documents {
     function logueado() { return request.auth != null; }
@@ -15,7 +15,7 @@ service cloud.firestore {
 
     match /tiendas/alucines/solicitudes/{uid} {
       allow create: if verificado() && request.auth.uid == uid && !exists(yo())
-        && d().keys().hasOnly(['correo', 'nombre', 'creado'])
+        && d().keys().hasOnly(['correo', 'nombre', 'creado']) && d().creado == request.time
         && d().correo == request.auth.token.email
         && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60;
       allow read: if (logueado() && request.auth.uid == uid) || admin();
@@ -24,13 +24,17 @@ service cloud.firestore {
     }
 
     match /tiendas/alucines/miembros/{uid} {
-      allow read: if (logueado() && request.auth.uid == uid) || miembro();
+      // Cada quien lee su propio registro; solo los admin ven la lista completa (con correos).
+      allow read: if (logueado() && request.auth.uid == uid) || admin();
       allow create, update: if admin()
         && d().keys().hasOnly(['correo', 'nombre', 'rol', 'activo', 'aprobadoPor', 'aprobadoEl'])
         && d().rol in ['admin', 'vendedora'] && d().activo is bool
         && d().aprobadoPor == request.auth.uid
-        && (uid != request.auth.uid || (d().rol == 'admin' && d().activo == true)); // nadie se quita su propio acceso
-      allow delete: if admin() && uid != request.auth.uid;
+        && (uid != request.auth.uid || (d().rol == 'admin' && d().activo == true)) // nadie se quita su propio acceso
+        // A un admin activo no se le baja ni se le quita el acceso desde la app (solo en la consola).
+        && (resource == null || resource.data.rol != 'admin' || resource.data.activo != true
+            || (d().rol == 'admin' && d().activo == true));
+      allow delete: if admin() && uid != request.auth.uid && resource.data.rol != 'admin';
     }
 
     match /tiendas/alucines/fotos/{id} {

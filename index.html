@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com https://www.gstatic.com; frame-src 'none'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com https://www.gstatic.com; frame-src 'none'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Alucines Shop</title>
@@ -54,6 +54,7 @@
     <button class="btn pri block" type="submit">Crear mi cuenta</button>
     <p class="msg" id="c-msg" role="status"></p>
     <p class="nota">Al crearla te llega un correo para confirmarla. Después, la administradora aprueba tu acceso.</p>
+    <p class="nota">Tu nombre y tu correo los usa <b>Alucines Shop</b> solo para darte acceso a esta app. <a href="privacidad.html" target="_blank" rel="noopener noreferrer">Aviso de privacidad</a></p>
     <div class="links"><button class="linkbtn" type="button" data-ir="f-entrar">Ya tengo cuenta</button></div>
   </form>
 
@@ -67,14 +68,18 @@
   </section>
 
   <section class="tarjeta" id="p-espera" hidden>
-    <h1>Tu cuenta espera aprobación</h1>
-    <p>Listo, <b id="w-nombre"></b>. Avísale a la administradora para que apruebe tu acceso. En cuanto lo haga, entras solo.</p>
+    <h1 id="w-titulo">Tu cuenta espera aprobación</h1>
+    <p id="w-texto-espera">Listo, <b id="w-nombre"></b>. Avísale a la administradora para que apruebe tu acceso. En cuanto lo haga, entras solo.</p>
+    <p id="w-texto-sin" hidden>Esta cuenta no tiene acceso a la app. Si crees que es un error, habla con la administradora.</p>
     <details class="tecnico"><summary>Datos para la administradora</summary>
       <p>Código de la cuenta:</p><code id="w-uid"></code>
       <button class="btn sm" type="button" id="w-copiar">Copiar código</button>
     </details>
     <p class="msg" id="w-msg" role="status"></p>
-    <div class="links"><button class="linkbtn" type="button" data-salir>Salir</button></div>
+    <div class="links">
+      <button class="linkbtn" type="button" data-salir>Salir</button>
+      <button class="linkbtn rojo" type="button" id="w-borrar">Borrar mi cuenta</button>
+    </div>
   </section>
 </main>
 

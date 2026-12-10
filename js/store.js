@@ -4,7 +4,8 @@
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const TIENDA = ['tiendas', 'alucines'];
 // Colecciones que llevan firma (quién creó y quién cambió). miembros, solicitudes y ajustes tienen su propia forma.
-const SIN_FIRMA = new Set(['miembros', 'solicitudes', 'ajustes', 'bitacora']);
+// (bitacora sí lleva firma: las reglas piden creadoPor.)
+const SIN_FIRMA = new Set(['miembros', 'solicitudes', 'ajustes']);
 
 export async function createStore(config, { demo = false, como = 'admin' } = {}) {
   return demo ? demoStore(como) : firebaseStore(config);
@@ -28,7 +29,8 @@ async function firebaseStore(cfg) {
   } catch (e) {
     db = F.initializeFirestore(app, { ignoreUndefinedProperties: true });
   }
-  const unsubs = [];
+  const unsubs = [], datos = [];  // unsubs: mi registro de miembro · datos: listas del negocio
+  const cancelar = () => datos.splice(0).forEach(f => f());
   const ref = (c, id) => F.doc(db, ...TIENDA, c, id);
   const quien = () => auth.currentUser;
   const yo = u => u && { uid: u.uid, email: u.email, nombre: u.displayName || '', verificado: u.emailVerified };
@@ -48,10 +50,20 @@ async function firebaseStore(cfg) {
     async refrescar() { const u = quien(); if (!u) return null; await A.reload(u); await u.getIdToken(true); return yo(auth.currentUser); },
     olvide: correo => A.sendPasswordResetEmail(auth, correo),
     // Al salir se borra la copia de los datos que quedó en el celular.
+    // Devuelve false si no se pudo borrar (por ejemplo, la app sigue abierta en otra pestaña).
     async salir() {
-      unsubs.splice(0).forEach(f => f());
+      cancelar(); unsubs.splice(0).forEach(f => f());
       await A.signOut(auth);
-      try { await F.terminate(db); await F.clearIndexedDbPersistence(db); } catch (e) { console.warn('No se pudo borrar la copia local', e); }
+      try { await F.terminate(db); await F.clearIndexedDbPersistence(db); return true; }
+      catch (e) { console.warn('No se pudo borrar la copia local', e); return false; }
+    },
+    // Deja de escuchar todo (por ejemplo, cuando le quitan el acceso).
+    cancelar,
+    // La persona borra su propia cuenta (mientras espera aprobación): primero su solicitud, luego la cuenta.
+    async borrarMiCuenta() {
+      const u = quien(); if (!u) return;
+      try { await F.deleteDoc(ref('solicitudes', u.uid)); } catch (e) { console.warn(e); }
+      await A.deleteUser(u);
     },
     // Mi registro de miembro (para saber si estoy aprobado). Cada quien puede leer el suyo.
     escucharMiembro(uid, cb, onErr) {
@@ -63,7 +75,7 @@ async function firebaseStore(cfg) {
     },
     newId: c => F.doc(F.collection(db, ...TIENDA, c)).id,
     listen(c, cb, onErr) {
-      unsubs.push(F.onSnapshot(F.collection(db, ...TIENDA, c), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })), s.metadata.fromCache), onErr));
+      datos.push(F.onSnapshot(F.collection(db, ...TIENDA, c), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })), s.metadata.fromCache), onErr));
     },
     // ops: [{ t: 'set' | 'update' | 'del', c: colección, id, data }]. Se guardan juntas (todas o ninguna).
     async commit(ops) {
@@ -97,6 +109,7 @@ function demoStore(como) {
   const USUARIOS = {
     admin: { uid: 'demo-admin', email: 'administradora@ejemplo.com', nombre: 'Administradora', verificado: true },
     pendiente: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: true },
+    rechazado: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: true },
     sinverificar: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: false },
   };
   return {
@@ -107,7 +120,9 @@ function demoStore(como) {
     async reenviarCorreo() {},
     async refrescar() { if (usuario) usuario.verificado = true; return usuario; },
     async olvide() {},
-    async salir() { usuario = null; miembroSubs.length = 0; cbAuth(null); },
+    async salir() { for (const k in subs) delete subs[k]; usuario = null; miembroSubs.length = 0; cbAuth(null); return true; },
+    cancelar() { for (const k in subs) delete subs[k]; },
+    async borrarMiCuenta() { if (usuario) delete data.solicitudes[usuario.uid]; usuario = null; miembroSubs.length = 0; cbAuth(null); },
     escucharMiembro(uid, cb) { miembroSubs.push(cb); setTimeout(() => cb(data.miembros[uid] || null), 30); },
     async miSolicitud(uid) { return data.solicitudes[uid] || null; },
     async pedirAcceso(uid, nombre, correo) { data.solicitudes[uid] = { correo, nombre, creado: new Date() }; emit('solicitudes'); },
@@ -134,6 +149,7 @@ function seed(como) {
   const miembros = {
     'demo-admin': { correo: 'administradora@ejemplo.com', nombre: 'Administradora', rol: 'admin', activo: true, aprobadoPor: 'demo-admin', aprobadoEl: hoy },
   };
+  if (como === 'rechazado') miembros['demo-nuevo'] = { correo: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', rol: 'vendedora', activo: false, aprobadoPor: 'demo-admin', aprobadoEl: hoy };
   const solicitudes = como === 'admin'
     ? { 'demo-dueno': { correo: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', creado: hoy } }
     : {};

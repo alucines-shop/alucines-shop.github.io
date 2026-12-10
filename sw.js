@@ -3,7 +3,7 @@
 const APP = 'alucines';
 const CACHE = `${APP}-v1`;
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/sky.js', 'js/store.js', 'js/config.js',
-  'manifest.webmanifest', 'img/logo.jpg', 'img/muneco.jpg', 'icons/icon-192.png', 'icons/favicon-48.png'];
+  'privacidad.html', 'manifest.webmanifest', 'img/logo.jpg', 'img/muneco.jpg', 'icons/icon-192.png', 'icons/favicon-48.png'];
 const CDN = ['www.gstatic.com'];
 
 self.addEventListener('install', e => {

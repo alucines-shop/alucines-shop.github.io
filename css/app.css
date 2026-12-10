@@ -149,3 +149,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--rosa); box-shado
   z-index: 60; background: var(--blanco); color: var(--negro); padding: 12px 18px; border-radius: 999px; font-weight: 600;
   box-shadow: var(--sombra); opacity: 0; pointer-events: none; transition: .25s; max-width: 92vw; text-align: center; }
 .aviso.ver { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Ayudantes (en vez de estilos en línea, para que la CSP no necesite 'unsafe-inline') */
+.separa { margin-bottom: 12px; }
+.centro { margin-top: 22px; text-align: center; }
+.arriba { margin-top: 14px; }
+.linkbtn.rojo { color: var(--rojo); }
+.nota a { color: var(--rosa); }
+select.rol { width: auto; padding: 7px 10px; font-size: 13px; border-radius: 999px; }
+.fila { flex-wrap: wrap; }
+
+/* Página del aviso de privacidad */
+body.pagina { padding: 24px 16px; display: flex; justify-content: center; }
+.legal { width: min(100%, 720px); }
+.legal h2 { font-size: 17px; margin: 20px 0 6px; color: var(--rosa); }
+.legal .acceso-logo.chico { width: 84px; height: 84px; display: block; margin: 0 auto 10px; }
+.legal a.btn { text-decoration: none; }

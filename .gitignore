@@ -5,3 +5,8 @@ respaldos/
 *.xlsx
 *.json.bak
 .env*
+*.pem
+*.key
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+.claude/settings.local.json
