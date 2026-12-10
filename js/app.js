@@ -88,17 +88,20 @@ function alCambiarCuenta(u) {
     }
     $('#app').hidden = true;
     await esperarAprobacion(m);
-  }, () => esperarAprobacion(null));
+  }, e => { console.warn('No se pudo leer el registro de miembro', e); esperarAprobacion(null, e); });
 }
 
 // m = su registro de miembro: null si nunca lo han aprobado; con activo: false si lo rechazaron o le quitaron el acceso.
-async function esperarAprobacion(m) {
+async function esperarAprobacion(m, err) {
   $('#w-nombre').textContent = yo.nombre || yo.email;
   $('#w-uid').textContent = yo.uid;
   $('#w-titulo').textContent = m ? 'Tu cuenta no tiene acceso' : 'Tu cuenta espera aprobación';
   $('#w-texto-espera').hidden = !!m; $('#w-texto-sin').hidden = !m;
+  // Diagnóstico para la administradora (sin datos de nadie más): qué contestó Firebase al buscar el registro.
+  $('#w-estado').textContent = err ? `Error al revisar el acceso: ${err.code || err.message || 'desconocido'}`
+    : m ? 'Registro encontrado, sin acceso activo.' : 'Firebase no encuentra un registro de miembro con este código.';
   mostrarAcceso('p-espera');
-  if (m) return;   // rechazada o sin acceso: no vuelve a pedir sola
+  if (m || err) return;   // rechazada o sin acceso: no vuelve a pedir sola
   try {
     if (!(await store.miSolicitud(yo.uid))) await store.pedirAcceso(yo.uid, yo.nombre || yo.email.split('@')[0], yo.email);
   } catch (e) { console.warn(e); }
