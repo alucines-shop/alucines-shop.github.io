@@ -19,7 +19,9 @@ async function firebaseStore(cfg) {
     import(FB + 'firebase-firestore.js'),
   ]);
   const app = initializeApp(cfg);
-  const auth = A.getAuth(app);
+  // initializeAuth (y no getAuth) para no cargar el código de "entrar con Google" (ventanas emergentes) desde apis.google.com:
+  // solo usamos correo y contraseña, y la CSP lo bloquearía.
+  const auth = A.initializeAuth(app, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence] });
   auth.languageCode = 'es';
   let db;
   try {
