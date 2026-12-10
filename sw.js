@@ -1,7 +1,7 @@
 // Permite abrir la app sin señal. Solo guarda los archivos de la app (nunca datos de clientas ni ventas:
 // esos los maneja Firestore). Sube el número de CACHE en cada publicación.
 const APP = 'alucines';
-const CACHE = `${APP}-v1`;
+const CACHE = `${APP}-v2`;
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/sky.js', 'js/store.js', 'js/config.js',
   'privacidad.html', 'manifest.webmanifest', 'img/logo.jpg', 'img/muneco.jpg', 'icons/icon-192.png', 'icons/favicon-48.png',
   'js/vendor/firebase-13.4.0/firebase-app.js', 'js/vendor/firebase-13.4.0/firebase-auth.js', 'js/vendor/firebase-13.4.0/firebase-firestore.js'];
