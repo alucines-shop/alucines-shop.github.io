@@ -3,8 +3,8 @@
 const APP = 'alucines';
 const CACHE = `${APP}-v1`;
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/sky.js', 'js/store.js', 'js/config.js',
-  'privacidad.html', 'manifest.webmanifest', 'img/logo.jpg', 'img/muneco.jpg', 'icons/icon-192.png', 'icons/favicon-48.png'];
-const CDN = ['www.gstatic.com'];
+  'privacidad.html', 'manifest.webmanifest', 'img/logo.jpg', 'img/muneco.jpg', 'icons/icon-192.png', 'icons/favicon-48.png',
+  'js/vendor/firebase-13.4.0/firebase-app.js', 'js/vendor/firebase-13.4.0/firebase-auth.js', 'js/vendor/firebase-13.4.0/firebase-firestore.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -24,12 +24,6 @@ self.addEventListener('fetch', e => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
-  } else if (CDN.includes(url.hostname) && url.pathname.startsWith('/firebasejs/')) {
-    // Librerías de Firebase (versión fija en la dirección): se guardan una vez.
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-      return res;
-    })));
   }
   // Todo lo demás (Firestore, inicio de sesión) pasa directo, sin guardarse.
 });

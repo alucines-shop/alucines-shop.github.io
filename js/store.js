@@ -1,7 +1,8 @@
 // Capa de datos de Alucines. Todo el negocio vive en Firestore bajo tiendas/alucines/{colección}/{id},
 // así el dueño y la administradora ven lo mismo. Solo entran cuentas aprobadas (lo deciden las reglas: firestore.rules).
 // En modo prueba (solo en la computadora, ?demo=1) usa datos de ejemplo en memoria.
-const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
+// Copia local de Firebase dentro del repo (no se carga de internet; ver js/vendor/firebase-13.4.0/LEEME.md).
+const FB = './vendor/firebase-13.4.0/';
 const TIENDA = ['tiendas', 'alucines'];
 // Colecciones que llevan firma (quién creó y quién cambió). miembros, solicitudes y ajustes tienen su propia forma.
 // (bitacora sí lleva firma: las reglas piden creadoPor.)
