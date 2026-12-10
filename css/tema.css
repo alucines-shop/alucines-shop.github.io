@@ -1,0 +1,55 @@
+/* =====================================================================
+   TEMA ALUCINES SHOP  ·  v1 · 2026-12-10
+   Se enlaza DESPUÉS de tema-base.css. Solo cambia tokens: rosa pastel, negro y blanco.
+   Contrastes comprobados (WCAG 2.x) en clientes/alucines/diseno-infra/sistema-diseno.md §2.
+   ===================================================================== */
+
+/* Fuentes autoalojadas (OFL). Archivos en css/fuentes/ del repo de la app.
+   Origen: paquetes @fontsource-variable/outfit 5.3.1 e @fontsource-variable/inter (carpeta files/).
+   Mientras no estén, la app usa la letra del sistema sin romperse. */
+@font-face {
+  font-family: "Outfit";
+  src: url("fuentes/outfit-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fuentes/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+
+:root {
+  /* Marca */
+  --color-marca: #f7b6cf;           /* rosa pastel del logo · texto negro encima 11.3:1 */
+  --color-marca-fuerte: #ff8fbf;    /* rosa de la corona: foco, brillos, detalles (poco) */
+  --color-sobre-marca: #1a0d14;     /* negro con un toque vino */
+
+  /* Superficies: negro con un toque rosado, no gris azulado */
+  --color-fondo: #0e0b10;
+  --color-superficie: #18141c;
+  --color-superficie-2: #221c27;
+  --color-borde: #2e2636;
+  --color-borde-campo: #76697e;     /* 3.5:1 sobre la superficie */
+  --color-vitrina: #f6f1f4;         /* blanco perla detrás de las fotos */
+
+  /* Texto */
+  --color-texto: #f7f2f6;           /* 16.4:1 */
+  --color-texto-suave: #b8aabd;     /* 8.2:1 */
+  --color-texto-tenue: #938699;     /* 4.8:1 sobre campos, 5.3:1 sobre tarjetas */
+
+  /* Estados (significado fijo; el rosa NUNCA significa estado) */
+  --color-ok: #4ad295;
+  --color-error: #ff6b82;
+  --color-aviso: #ffcf5a;
+  --color-info: #74b6ff;
+  --color-sobre-estado: #0e0b10;
+
+  /* Cielo: estrellas blancas y rosas; fugaces rosas */
+  --cielo-estrellas: "255,255,255|247,182,207|255,217,231|255,143,191";
+  --cielo-fugaz: "255,143,191";
+  --cielo-densidad: 0.9;
+
+  /* Tipografía */
+  --fuente-titulos: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fuente-texto: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

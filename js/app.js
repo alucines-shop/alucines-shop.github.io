@@ -3,6 +3,7 @@
 // Regla de la agencia: los datos que escribe una persona se muestran SIEMPRE con textContent (función h), nunca con innerHTML.
 import { firebaseConfig } from './config.js';
 import { createStore } from './store.js';
+import { icono, iniciales } from './iconos.js';
 
 // Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
 if (window.top !== window.self) { document.body.hidden = true; throw new Error('La app no se abre dentro de otra página.'); }
@@ -28,9 +29,12 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 const dinero = n => '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-function avisar(txt) {
-  const a = $('#aviso'); a.textContent = txt; a.classList.add('ver');
-  clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove('ver'), 2600);
+// Mensajito flotante (toast) con icono de éxito o de error.
+function avisar(txt, error = false) {
+  const t = h('div', { class: 'toast ' + (error ? 'toast--error' : 'toast--ok') },
+    icono(error ? 'circle-alert' : 'circle-check-big'), h('span', null, txt));
+  $('#toasts').append(t);
+  setTimeout(() => { t.classList.add('sale'); setTimeout(() => t.remove(), 260); }, 2600);
 }
 function mensaje(sel, txt, tipo = 'mal') { const m = $(sel); m.className = 'msg ' + tipo; m.textContent = txt; }
 const errorFirebase = e => ({
@@ -54,8 +58,8 @@ const splashDesde = Date.now();
 function quitarSplash() {
   const falta = Math.max(0, 1700 - (Date.now() - splashDesde));
   setTimeout(() => {
-    $('#splash').classList.add('fuera'); document.body.classList.remove('arrancando');
-    setTimeout(() => $('#splash').hidden = true, 600);
+    $('#arranque').classList.add('fuera'); document.body.classList.remove('arrancando');
+    setTimeout(() => $('#arranque').hidden = true, 600);
   }, falta);
 }
 
@@ -67,7 +71,7 @@ async function iniciar() {
 }
 
 function mostrarAcceso(id) {
-  document.body.classList.add('cielo');
+  document.body.classList.add('con-cielo');
   $('#app').hidden = true; $('#acceso').hidden = false;
   for (const p of ['f-entrar', 'f-crear', 'p-verificar', 'p-espera']) $('#' + p).hidden = p !== id;
   quitarSplash();
@@ -84,7 +88,7 @@ function alCambiarCuenta(u) {
     if (antes) {
       // Le quitaron el acceso: se deja de escuchar todo y se limpia la pantalla.
       store.cancelar(); escuchando = false; S.solicitudes = []; S.miembros = [];
-      $('#vista').replaceChildren(); avisar('Tu acceso fue retirado.');
+      $('#vista').replaceChildren(); avisar('Tu acceso fue retirado.', true);
     }
     $('#app').hidden = true;
     await esperarAprobacion(m);
@@ -183,7 +187,7 @@ $$('#barra button').forEach(b => b.addEventListener('click', () => { subvista = 
 
 function ir(t) {
   pestana = t;
-  $$('#barra button').forEach(b => b.classList.toggle('activo', b.dataset.t === t));
+  $$('#barra button').forEach(b => b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   pintar();
   window.scrollTo(0, 0);
 }
@@ -193,19 +197,27 @@ const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', 
 function pintar() {
   if ($('#app').hidden) return;
   const v = subvista || pestana;
-  document.body.classList.toggle('cielo', v === 'inicio');
+  document.body.classList.toggle('con-cielo', v === 'inicio');
   $('#top-titulo').textContent = TITULOS[v] || 'Alucines';
   const vista = $('#vista');
-  vista.replaceChildren(...(VISTAS[v] || VISTAS.pronto)(v));
+  vista.replaceChildren(...(VISTAS[v] || VISTAS.pronto)(v).filter(x => x != null && x !== false && x !== 0 && x !== ''));
 }
 
-function mosaico({ ico, tit, dato, sub, color = '', onclick }) {
-  return h('button', { type: 'button', class: 'mosaico ' + color, onclick },
-    h('span', { class: 'm-ico' }, ico), h('span', { class: 'm-tit' }, tit),
-    dato != null && h('span', { class: 'm-dato' }, dato), sub && h('span', { class: 'm-sub' }, sub));
+// Mosaico de menú (Más): icono de línea en rosa, nombre y un dato.
+function menu(ico, tit, sub, onclick, alerta = false) {
+  return h('button', { type: 'button', class: 'mosaico mosaico--menu', onclick },
+    icono(ico, { clase: alerta ? 'texto-error' : '' }), h('b', null, tit), sub && h('span', { class: 'tenue' + (alerta ? ' texto-error' : '') }, sub));
+}
+// KPI de Inicio. tipo: '' | 'destacado' | 'ok' | 'error' | 'aviso' | 'info'
+function kpi({ ico, tit, valor, pie, tipo = '', onclick }) {
+  return h(onclick ? 'button' : 'div', { type: onclick ? 'button' : null, class: 'kpi' + (tipo ? ' kpi--' + tipo : ''), onclick },
+    h('span', { class: 'kpi-titulo' }, icono(ico, { tam: 16 }), tit),
+    h('span', { class: 'kpi-valor ' + (typeof valor === 'string' && valor.startsWith('$') ? 'dinero' : 'num') }, valor),
+    pie && h('span', { class: 'kpi-pie' }, pie));
 }
 function pronto(ico, txt) {
-  return [h('div', { class: 'pronto' }, h('span', { class: 'p-ico' }, ico), h('b', null, 'Muy pronto'), h('p', null, txt))];
+  return [h('div', { class: 'vacio' },
+    h('div', { class: 'vacio-ilustracion' }, icono(ico)), h('h3', null, 'Muy pronto'), h('p', null, txt))];
 }
 const abrir = sv => { subvista = sv; pintar(); window.scrollTo(0, 0); };
 
@@ -213,77 +225,86 @@ const VISTAS = {
   inicio() {
     const nombre = (miembro.nombre || yo.nombre || '').split(' ')[0];
     const fecha = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
-    const avisos = [];
-    if (esAdmin() && S.solicitudes.length) avisos.push(mosaico({
-      ico: '🔔', tit: 'Cuentas por aprobar', dato: S.solicitudes.length, color: 'rojo',
-      sub: S.solicitudes.length === 1 ? 'Alguien pide entrar' : 'Personas piden entrar', onclick: () => abrir('cuentas'),
-    }));
+    const n = S.solicitudes.length;
     return [
-      h('p', { class: 'saludo' }, `Hola${nombre ? ', ' + nombre : ''} 🦩`),
-      h('p', { class: 'fecha' }, fecha),
-      avisos.length && h('div', { class: 'mosaicos separa' }, avisos),
-      h('div', { class: 'mosaicos' },
-        mosaico({ ico: '🛍️', tit: 'Vendido hoy', dato: dinero(0), sub: '0 piezas', color: 'rosa', onclick: () => ir('vender') }),
-        mosaico({ ico: '💚', tit: 'Ganancia real', dato: dinero(0), sub: 'Este mes', color: 'verde' }),
-        mosaico({ ico: '⏳', tit: 'Te deben', dato: dinero(0), sub: '0 clientas', color: 'rojo', onclick: () => ir('clientas') }),
-        mosaico({ ico: '🎀', tit: 'Apartados', dato: '0', sub: 'Abiertos', color: 'amarillo', onclick: () => ir('clientas') }),
-        mosaico({ ico: '📦', tit: 'Por liberar ML / Amazon', dato: dinero(0), color: 'azul' }),
-        mosaico({ ico: '👟', tit: 'Piezas disponibles', dato: '0', sub: 'En tienda', color: 'verde', onclick: () => ir('inventario') }),
+      h('div', { class: 'encabezado' }, h('div', null,
+        h('h1', { class: 'saludo' }, `Hola${nombre ? ', ' + nombre : ''}`),
+        h('p', { class: 'fecha' }, fecha))),
+      esAdmin() && n > 0 && h('div', { class: 'lista-avisos' },
+        h('button', { type: 'button', class: 'aviso aviso--error tocable', onclick: () => abrir('cuentas') },
+          icono('user-plus'),
+          h('span', null, h('b', null, n === 1 ? '1 cuenta por aprobar' : `${n} cuentas por aprobar`),
+            h('p', null, n === 1 ? 'Alguien pide entrar a la app' : 'Personas piden entrar a la app')),
+          icono('chevron-right', { clase: 'ico-fin' }))),
+      h('div', { class: 'kpis' },
+        kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: dinero(0), pie: '0 piezas', tipo: 'destacado', onclick: () => ir('vender') }),
+        kpi({ ico: 'trending-up', tit: 'Ganancia real', valor: dinero(0), pie: 'Este mes', tipo: 'ok' }),
+        kpi({ ico: 'hand-coins', tit: 'Te deben', valor: dinero(0), pie: '0 clientas', tipo: 'error', onclick: () => ir('clientas') }),
+        kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
+        kpi({ ico: 'package-check', tit: 'Existencias', valor: '0', pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
+        kpi({ ico: 'hourglass', tit: 'Por liberar ML / Amazon', valor: dinero(0), pie: 'Esperan depósito', tipo: 'info' }),
       ),
-      h('p', { class: 'vacio' }, 'Los números se llenan solos cuando empieces a registrar compras y ventas.'),
+      h('p', { class: 'tenue nota-pie' }, 'Los números se llenan solos cuando empieces a registrar compras y ventas.'),
     ];
   },
-  inventario: () => pronto('👟', 'Aquí verás cada pieza en mosaicos con sus tallas: verde disponible, rojo vendida, amarillo apartada y azul en Mercado Libre o Amazon.'),
-  vender: () => pronto('🛍️', 'Aquí vas a cobrar: buscas la pieza, eliges la talla, aplicas el descuento y registras el pago o el abono.'),
-  clientas: () => pronto('👩', 'Aquí verás a tus clientas: a la izquierda las que te deben y a la derecha las que están al corriente.'),
+  inventario: () => pronto('package', 'Aquí verás cada pieza en mosaicos con sus tallas: verde disponible, rojo vendida, amarillo apartada y azul en Mercado Libre o Amazon.'),
+  vender: () => pronto('shopping-cart', 'Aquí vas a cobrar: buscas la pieza, eliges la talla, aplicas el descuento y registras el pago o el abono.'),
+  clientas: () => pronto('users', 'Aquí verás a tus clientas: a la izquierda las que te deben y a la derecha las que están al corriente.'),
   mas() {
-    const m = (ico, tit, sub, sv) => mosaico({ ico, tit, sub, onclick: () => sv ? abrir(sv) : avisar('Este apartado viene muy pronto.') });
+    const m = (ico, tit, sub) => menu(ico, tit, sub, () => avisar('Este apartado viene muy pronto.'));
+    const n = S.solicitudes.length;
     return [
       h('div', { class: 'mosaicos' },
-        m('🇺🇸', 'Compras EE. UU.', 'Costo real por pieza'),
-        m('📦', 'Envíos', 'Por empacar y enviados'),
-        m('💸', 'Gastos', 'Renta, empaque, publicidad'),
-        m('🟡', 'Mercado Libre', 'Publicaciones y ventas'),
-        m('🟠', 'Amazon', 'Publicaciones y depósitos'),
-        m('🧾', 'Ventas', 'Todas las ventas'),
-        m('🔁', 'Cambios y devoluciones', 'Tallas y defectos'),
-        m('🏷️', 'Promociones', 'Descuentos con fecha'),
-        m('📊', 'Resumen y ganancias', 'Día, semana y mes'),
-        m('💾', 'Respaldo', 'Descargar en Excel'),
-        esAdmin() && mosaico({ ico: '🔐', tit: 'Cuentas', sub: S.solicitudes.length ? `${S.solicitudes.length} por aprobar` : 'Quién puede entrar',
-          color: S.solicitudes.length ? 'rojo' : '', onclick: () => abrir('cuentas') }),
+        m('plane-landing', 'Compras EE. UU.', 'Costo real por pieza'),
+        m('truck', 'Envíos', 'Por empacar y enviados'),
+        m('wallet', 'Gastos', 'Renta, empaque, publicidad'),
+        m('store', 'Mercado Libre', 'Publicaciones y ventas'),
+        m('warehouse', 'Amazon', 'Publicaciones y depósitos'),
+        m('receipt-text', 'Ventas', 'Todas las ventas'),
+        m('arrow-left-right', 'Cambios y devoluciones', 'Tallas y defectos'),
+        m('badge-percent', 'Promociones', 'Descuentos con fecha'),
+        m('chart-column', 'Resumen y ganancias', 'Día, semana y mes'),
+        m('database-backup', 'Respaldo', 'Descargar en Excel'),
+        esAdmin() && menu('user-cog', 'Cuentas', n ? `${n} por aprobar` : 'Quién puede entrar', () => abrir('cuentas'), n > 0),
       ),
-      h('div', { class: 'centro' }, h('button', { type: 'button', class: 'btn mal', onclick: salir }, 'Salir')),
+      h('div', { class: 'salir' }, h('button', { type: 'button', class: 'btn btn--peligro', onclick: salir }, icono('log-out'), 'Salir')),
     ];
   },
   cuentas() {
-    if (!esAdmin()) return pronto('🔐', 'Solo un administrador puede ver las cuentas.');
-    const fila = (ico, titulo, detalle, ...btns) => h('div', { class: 'fila' }, h('span', { class: 'f-ico' }, ico),
-      h('div', { class: 'f-txt' }, h('b', null, titulo), h('span', null, detalle)), h('div', { class: 'f-btns' }, btns));
+    if (!esAdmin()) return pronto('lock', 'Solo un administrador puede ver las cuentas.');
+    const fila = (ini, titulo, detalle, ...acciones) => h('div', { class: 'fila' }, ini,
+      h('div', { class: 'fila-texto' }, h('b', null, titulo), h('span', null, detalle)), h('div', { class: 'fila-acciones' }, acciones));
     const pend = S.solicitudes.map(s => {
       const rol = h('select', { 'aria-label': 'Qué puede hacer', class: 'rol' },
         h('option', { value: 'vendedora', selected: true }, 'Vendedora (vende y aparta)'),
         h('option', { value: 'admin' }, 'Administrador (puede todo)'));
-      return fila('🙋', s.nombre || 'Sin nombre', s.correo || '', rol,
-        h('button', { type: 'button', class: 'btn sm ok', onclick: () => aprobar(s, rol.value) }, 'Aprobar'),
-        h('button', { type: 'button', class: 'btn sm mal', onclick: () => rechazar(s) }, 'Rechazar'));
+      return fila(iniciales(s.nombre), s.nombre || 'Sin nombre', s.correo || '', rol,
+        h('button', { type: 'button', class: 'btn btn--primario btn--chico', onclick: () => aprobar(s, rol.value) }, icono('user-check'), 'Aprobar'),
+        h('button', { type: 'button', class: 'btn btn--peligro btn--chico', onclick: () => rechazar(s) }, icono('user-x'), 'Rechazar'));
     });
     const ord = [...S.miembros].sort((a, b) => (b.activo - a.activo) || String(a.nombre).localeCompare(String(b.nombre)));
-    const bien = ord.map(m => fila(m.activo ? '✅' : '⛔', m.nombre || m.correo,
-      `${m.correo || ''} · ${m.rol === 'admin' ? 'Administrador' : 'Vendedora'}${m.activo ? '' : ' · sin acceso'}`,
-      m.id === yo.uid ? h('span', { class: 'm-sub' }, 'Eres tú')
-        : m.activo && m.rol === 'admin' ? h('span', { class: 'm-sub' }, 'Administrador: solo se quita en la consola de Firebase')
-        : m.activo ? h('button', { type: 'button', class: 'btn sm mal', onclick: () => cambiarAcceso(m, false) }, 'Quitar acceso')
-          : h('button', { type: 'button', class: 'btn sm', onclick: () => cambiarAcceso(m, true) }, 'Devolver acceso')));
+    const bien = ord.map(m => {
+      const ini = iniciales(m.nombre || m.correo); if (!m.activo) ini.classList.add('iniciales--apagada');
+      const estado = h('span', { class: 'chip ' + (m.activo ? 'chip--ok' : 'chip--error') },
+        icono(m.activo ? 'circle-check' : 'ban', { tam: 16 }), m.activo ? 'Con acceso' : 'Sin acceso');
+      return fila(ini, m.nombre || m.correo,
+        `${m.correo || ''} · ${m.rol === 'admin' ? 'Administrador' : 'Vendedora'}`, estado,
+        m.id === yo.uid ? h('span', { class: 'tenue' }, 'Eres tú')
+          : m.activo && m.rol === 'admin' ? h('span', { class: 'tenue' }, 'Administrador: solo se quita en la consola de Firebase')
+          : m.activo ? h('button', { type: 'button', class: 'btn btn--peligro btn--chico', onclick: () => cambiarAcceso(m, false) }, icono('user-x'), 'Quitar acceso')
+            : h('button', { type: 'button', class: 'btn btn--secundario btn--chico', onclick: () => cambiarAcceso(m, true) }, icono('user-check'), 'Devolver acceso'));
+    });
     return [
-      h('button', { type: 'button', class: 'linkbtn', onclick: () => { subvista = null; pintar(); } }, '← Volver a Más'),
+      h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'),
       h('div', { class: 'dos-lados' },
-        h('section', { class: 'lado pend' }, h('h3', null, 'Esperan aprobación'), pend.length ? pend : h('p', { class: 'vacio' }, 'Nadie está esperando.')),
-        h('section', { class: 'lado bien' }, h('h3', null, 'Cuentas registradas'), bien.length ? bien : h('p', { class: 'vacio' }, 'Sin cuentas todavía.'))),
-      h('p', { class: 'nota arriba' }, 'Aprueba solo a personas que conoces. “Vendedora” puede vender y apartar; “Administrador” además aprueba cuentas y cambia ajustes.'),
+        h('section', { class: 'lado lado--pend' }, h('div', { class: 'lado-cabeza' }, h('h3', null, 'Esperan aprobación'), h('span', { class: 'lado-total' }, String(pend.length))),
+          pend.length ? pend : h('p', { class: 'tenue' }, 'Nadie está esperando.')),
+        h('section', { class: 'lado lado--bien' }, h('div', { class: 'lado-cabeza' }, h('h3', null, 'Cuentas registradas'), h('span', { class: 'lado-total tenue' }, String(bien.length))),
+          bien.length ? bien : h('p', { class: 'tenue' }, 'Sin cuentas todavía.'))),
+      h('p', { class: 'nota' }, 'Aprueba solo a personas que conoces. “Vendedora” puede vender y apartar; “Administrador” además aprueba cuentas y cambia ajustes.'),
     ];
   },
-  pronto: () => pronto('✨', 'Este apartado viene muy pronto.'),
+  pronto: () => pronto('clock', 'Este apartado viene muy pronto.'),
 };
 
 async function aprobar(s, rol) {
@@ -295,8 +316,8 @@ async function aprobar(s, rol) {
       { t: 'set', c: 'miembros', id: s.id, data: { correo: s.correo, nombre: s.nombre, rol, activo: true, aprobadoPor: yo.uid, aprobadoEl: store.ahora() } },
       { t: 'del', c: 'solicitudes', id: s.id },
     ]);
-    avisar(`${s.nombre} ya tiene acceso ✅`);
-  } catch (e) { console.warn(e); avisar('No se pudo aprobar. Intenta otra vez.'); }
+    avisar(`${s.nombre} ya tiene acceso`);
+  } catch (e) { console.warn(e); avisar('No se pudo aprobar. Intenta otra vez.', true); }
 }
 async function rechazar(s) {
   if (!confirm(`¿Rechazar la solicitud de ${s.nombre}? Ya no podrá volver a pedir acceso (puedes dárselo después desde “Cuentas registradas”).`)) return;
@@ -308,14 +329,14 @@ async function rechazar(s) {
     ]);
     avisar('Solicitud rechazada.');
   }
-  catch (e) { console.warn(e); avisar('No se pudo rechazar. Intenta otra vez.'); }
+  catch (e) { console.warn(e); avisar('No se pudo rechazar. Intenta otra vez.', true); }
 }
 async function cambiarAcceso(m, activo) {
   if (!activo && !confirm(`¿Quitarle el acceso a ${m.nombre}? Ya no podrá entrar.`)) return;
   try {
     await store.commit([{ t: 'update', c: 'miembros', id: m.id, data: { activo, aprobadoPor: yo.uid, aprobadoEl: store.ahora() } }]);
     avisar(activo ? 'Acceso devuelto.' : 'Acceso retirado.');
-  } catch (e) { console.warn(e); avisar('No se pudo cambiar. Intenta otra vez.'); }
+  } catch (e) { console.warn(e); avisar('No se pudo cambiar. Intenta otra vez.', true); }
 }
 
 iniciar().catch(e => { console.error(e); mostrarAcceso('f-entrar'); mensaje('#e-msg', 'No se pudo cargar. Revisa tu internet y vuelve a abrir.'); });

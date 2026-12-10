@@ -8,7 +8,7 @@
 <meta name="description" content="Control privado de Alucines Shop: inventario, ventas, abonos y más.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="strict-origin">
-<meta name="theme-color" content="#0d0b10">
+<meta name="theme-color" content="#0e0b10">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-48.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,18 +16,22 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Alucines">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/tema-base.css">
+<link rel="stylesheet" href="css/tema.css">
 <link rel="stylesheet" href="css/app.css">
-<script src="js/sky.js" defer></script>
+<script src="js/cielo.js" defer></script>
 <script type="module" src="js/app.js"></script>
 </head>
-<body class="cielo arrancando">
-<canvas id="sky" aria-hidden="true"></canvas>
+<body class="con-cielo arrancando">
+<canvas class="cielo" id="cielo" aria-hidden="true"></canvas>
+<div class="cielo-velo" aria-hidden="true"></div>
 
-<!-- Pantalla de arranque -->
-<div id="splash" class="splash" role="status" aria-label="Cargando Alucines Shop">
-  <div class="splash-mono"><img src="img/muneco.jpg" alt=""></div>
-  <div class="splash-nombre">ALUCINES<span>SHOP</span></div>
-  <div class="splash-lema">American Collection · Original imports</div>
+<!-- Pantalla de arranque: muñeco + nombre -->
+<div id="arranque" class="arranque" role="status" aria-label="Abriendo Alucines Shop">
+  <div class="arranque-mascota"><img src="img/muneco.jpg" alt=""></div>
+  <div class="arranque-nombre">ALUCINES<small>SHOP</small></div>
+  <div class="arranque-lema">American Collection · Original imports</div>
+  <div class="arranque-carga" aria-hidden="true"></div>
 </div>
 
 <!-- Entrar / crear cuenta / esperar -->
@@ -36,35 +40,35 @@
 
   <form class="tarjeta" id="f-entrar" novalidate>
     <h1>Entrar</h1>
-    <div class="fld"><label for="e-correo">Correo</label><input id="e-correo" type="email" autocomplete="username" inputmode="email" required></div>
-    <div class="fld"><label for="e-pass">Contraseña</label><input id="e-pass" type="password" autocomplete="current-password" required></div>
-    <button class="btn pri block" type="submit">Entrar</button>
+    <div class="campo"><label for="e-correo">Correo</label><input id="e-correo" type="email" autocomplete="username" inputmode="email" required></div>
+    <div class="campo"><label for="e-pass">Contraseña</label><input id="e-pass" type="password" autocomplete="current-password" required></div>
+    <button class="btn btn--primario btn--bloque" type="submit"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-log-in"/></svg>Entrar</button>
     <p class="msg" id="e-msg" role="status"></p>
     <div class="links">
-      <button class="linkbtn" type="button" data-ir="f-crear">Crear mi cuenta</button>
-      <button class="linkbtn" type="button" id="e-olvide">Olvidé mi contraseña</button>
+      <button class="btn btn--fantasma" type="button" data-ir="f-crear">Crear mi cuenta</button>
+      <button class="btn btn--fantasma" type="button" id="e-olvide">Olvidé mi contraseña</button>
     </div>
   </form>
 
   <form class="tarjeta" id="f-crear" novalidate hidden>
     <h1>Crear mi cuenta</h1>
-    <div class="fld"><label for="c-nombre">Tu nombre</label><input id="c-nombre" type="text" autocomplete="name" maxlength="60" required></div>
-    <div class="fld"><label for="c-correo">Correo</label><input id="c-correo" type="email" autocomplete="username" inputmode="email" required></div>
-    <div class="fld"><label for="c-pass">Contraseña (10 letras o números como mínimo)</label><input id="c-pass" type="password" autocomplete="new-password" minlength="10" required></div>
-    <button class="btn pri block" type="submit">Crear mi cuenta</button>
+    <div class="campo"><label for="c-nombre">Tu nombre</label><input id="c-nombre" type="text" autocomplete="name" maxlength="60" required></div>
+    <div class="campo"><label for="c-correo">Correo</label><input id="c-correo" type="email" autocomplete="username" inputmode="email" required></div>
+    <div class="campo"><label for="c-pass">Contraseña</label><input id="c-pass" type="password" autocomplete="new-password" minlength="10" required aria-describedby="c-pass-ayuda"><span class="ayuda" id="c-pass-ayuda">10 letras o números como mínimo.</span></div>
+    <button class="btn btn--primario btn--bloque" type="submit"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-user-plus"/></svg>Crear mi cuenta</button>
     <p class="msg" id="c-msg" role="status"></p>
     <p class="nota">Al crearla te llega un correo para confirmarla. Después, la administradora aprueba tu acceso.</p>
     <p class="nota">Tu nombre y tu correo los usa <b>Alucines Shop</b> solo para darte acceso a esta app. <a href="privacidad.html" target="_blank" rel="noopener noreferrer">Aviso de privacidad</a></p>
-    <div class="links"><button class="linkbtn" type="button" data-ir="f-entrar">Ya tengo cuenta</button></div>
+    <div class="links"><button class="btn btn--fantasma" type="button" data-ir="f-entrar">Ya tengo cuenta</button></div>
   </form>
 
   <section class="tarjeta" id="p-verificar" hidden>
     <h1>Confirma tu correo</h1>
     <p>Te mandamos un correo a <b id="v-correo"></b>. Abre el enlace que viene ahí (revisa también “Spam”) y luego toca el botón.</p>
-    <button class="btn pri block" type="button" id="v-listo">Ya lo confirmé</button>
-    <button class="btn block" type="button" id="v-reenviar">Mandar el correo otra vez</button>
+    <button class="btn btn--primario btn--bloque" type="button" id="v-listo"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-circle-check"/></svg>Ya lo confirmé</button>
+    <button class="btn btn--secundario btn--bloque" type="button" id="v-reenviar"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-mail"/></svg>Mandar el correo otra vez</button>
     <p class="msg" id="v-msg" role="status"></p>
-    <div class="links"><button class="linkbtn" type="button" data-salir>Salir</button></div>
+    <div class="links"><button class="btn btn--fantasma" type="button" data-salir><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-log-out"/></svg>Salir</button></div>
   </section>
 
   <section class="tarjeta" id="p-espera" hidden>
@@ -73,34 +77,34 @@
     <p id="w-texto-sin" hidden>Esta cuenta no tiene acceso a la app. Si crees que es un error, habla con la administradora.</p>
     <details class="tecnico"><summary>Datos para la administradora</summary>
       <p>Código de la cuenta:</p><code id="w-uid"></code>
-      <button class="btn sm" type="button" id="w-copiar">Copiar código</button>
+      <button class="btn btn--secundario btn--chico" type="button" id="w-copiar"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-copy"/></svg>Copiar código</button>
       <p class="nota" id="w-estado"></p>
     </details>
     <p class="msg" id="w-msg" role="status"></p>
     <div class="links">
-      <button class="linkbtn" type="button" data-salir>Salir</button>
-      <button class="linkbtn rojo" type="button" id="w-borrar">Borrar mi cuenta</button>
+      <button class="btn btn--fantasma" type="button" data-salir><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-log-out"/></svg>Salir</button>
+      <button class="btn btn--fantasma texto-error" type="button" id="w-borrar"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-trash-2"/></svg>Borrar mi cuenta</button>
     </div>
   </section>
 </main>
 
 <!-- La app -->
-<div id="app" hidden>
-  <header class="top">
-    <img class="top-logo" src="img/logo.jpg" alt="">
-    <div class="top-tit"><b id="top-titulo">Inicio</b><span id="top-quien"></span></div>
-    <span class="demo-tag" id="demo-tag" hidden>MODO PRUEBA</span>
+<div id="app" class="app" hidden>
+  <header class="barra-sup">
+    <img class="barra-sup-logo" src="img/logo.jpg" alt="">
+    <div class="barra-sup-titulo"><b id="top-titulo">Inicio</b><span id="top-quien"></span></div>
+    <span class="chip chip--aviso" id="demo-tag" hidden>Modo prueba</span>
   </header>
-  <main id="vista" class="vista" tabindex="-1"></main>
-  <nav class="barra" id="barra" aria-label="Secciones">
-    <button type="button" data-t="inicio"><span class="ico">🦩</span>Inicio</button>
-    <button type="button" data-t="inventario"><span class="ico">👟</span>Inventario</button>
-    <button type="button" data-t="vender" class="vender"><span class="ico">🛍️</span>Vender</button>
-    <button type="button" data-t="clientas"><span class="ico">👩</span>Clientas</button>
-    <button type="button" data-t="mas"><span class="ico">☰</span>Más</button>
+  <main id="vista" class="contenido" tabindex="-1"></main>
+  <nav class="pestanas" id="barra" aria-label="Secciones">
+    <button class="pestana" type="button" data-t="inicio"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-house"/></svg>Inicio</button>
+    <button class="pestana" type="button" data-t="inventario"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-package"/></svg>Inventario</button>
+    <button class="pestana pestana--vender" type="button" data-t="vender"><span class="pestana-burbuja"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-shopping-cart"/></svg></span>Vender</button>
+    <button class="pestana" type="button" data-t="clientas"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-users"/></svg>Clientas</button>
+    <button class="pestana" type="button" data-t="mas"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-layout-grid"/></svg>Más</button>
   </nav>
 </div>
 
-<div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>
