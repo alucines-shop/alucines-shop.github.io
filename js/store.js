@@ -87,6 +87,7 @@ async function firebaseStore(cfg) {
       return F.setDoc(ref('solicitudes', uid), { correo, nombre: nombre.slice(0, 60), creado: F.serverTimestamp() });
     },
     newId: c => F.doc(F.collection(db, ...TIENDA, c)).id,
+    uid: () => quien()?.uid || null,
     // filtros: { donde: [[campo, op, valor]…], orden: [campo, 'desc'], limite: n } o null. Nunca colecciones enormes enteras.
     // cb(lista, { cache: datos guardados en el celular, subiendo: hay cambios sin confirmar }).
     listen(c, filtros, cb, onErr) {
@@ -128,7 +129,11 @@ async function firebaseStore(cfg) {
           else if (o.t === 'update') tx.update(r, firmar(o, uid, ahora));
           else tx.set(r, firmar(o, uid, ahora), { merge: o.t === 'merge' });
         },
-      })).catch(e => { throw e?.code === 'unavailable' ? sinRed() : e; });
+      })).catch(e => {
+        if (e?.code === 'unavailable') throw sinRed();
+        if (e?.code === 'permission-denied') throw Object.assign(new Error('No se pudo: alguien más lo cambió o no tienes permiso.'), { code: e.code });
+        throw e;
+      });
     },
     // Lee directo del servidor (no de la copia del celular). Sin internet falla.
     async getServidor(c, id) { const s = await F.getDocFromServer(ref(c, id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
@@ -172,6 +177,7 @@ function demoStore(como, simular) {
     async miSolicitud(uid) { return data.solicitudes[uid] || null; },
     async pedirAcceso(uid, nombre, correo) { data.solicitudes[uid] = { correo, nombre, creado: new Date() }; emit('solicitudes'); },
     newId: () => 'd' + Date.now().toString(36) + (n++),
+    uid: () => usuario?.uid || null,
     listen(c, filtros, cb) {
       const f = l => filtrar(l, filtros);
       (subs[c] = subs[c] || []).push(l => cb(f(l), { cache: simular === 'sinred', subiendo: false }));
@@ -184,7 +190,7 @@ function demoStore(como, simular) {
         data[o.c] = data[o.c] || {};
         if (o.t === 'del') delete data[o.c][o.id];
         else if (o.t === 'update' || o.t === 'merge') data[o.c][o.id] = { ...(data[o.c][o.id] || {}), ...o.data };
-        else data[o.c][o.id] = { ...o.data };
+        else data[o.c][o.id] = { ...o.data, creadoPor: usuario?.uid };
         touched.add(o.c);
       }
       touched.forEach(emit);

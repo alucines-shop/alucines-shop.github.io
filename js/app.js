@@ -390,7 +390,7 @@ const VISTAS = {
             h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k.replace(/Cent$/, '')}: ${typeof v === 'object' ? JSON.stringify(v, enPesos) : enPesos(k, v)}`).join('\n')).join('\n\n')))),
         h('div', { class: 'fila-acciones' },
           h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
-          conf && p.clave !== 'danado' && h('button', { type: 'button', class: 'btn btn--secundario',
+          conf && p.clave !== 'danado' && esAdmin() && h('button', { type: 'button', class: 'btn btn--secundario',
             onclick: () => confirm('¿Quitar este aviso? Hazlo solo si ya lo corregiste.') && P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
     });
     return [

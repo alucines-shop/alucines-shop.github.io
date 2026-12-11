@@ -3,46 +3,63 @@ import assert from 'node:assert/strict';
 const mem = new Map(); let llena = false;
 globalThis.localStorage = { getItem: k => mem.get(k) ?? null, removeItem: k => mem.delete(k),
   setItem: (k, v) => { if (llena) throw new Error('QuotaExceeded'); mem.set(k, String(v)); } };
+console.warn = () => {};
 const P = await import('../js/pendientes.js');
 const espera = () => new Promise(r => setTimeout(r, 10));
 let conflictos = 0, fallas = 0; P.siHayConflicto(() => conflictos++); P.siFallaLaMemoria(() => fallas++);
 const SENTINELA = new (class FieldValue {})();
+const rechaza = () => Promise.reject(Object.assign(new Error('x'), { code: 'permission-denied' }));
+const tienda = (commit, uid = 'ana') => ({ newId: () => 'auto1', uid: () => uid, commit });
 
-// 1) Se anota ANTES de mandar (con id ya puesto y datos planos) y sale al confirmar el servidor.
+// 1) Se anota ANTES de mandar (id, uid, opId y datos planos) y sale al confirmar el servidor.
 let ok, vistoAlMandar;
-const store = { newId: () => 'auto1', commit: ops => { vistoAlMandar = P.lista()[0]; return new Promise(r => ok = r); } };
-const k = P.guardarConPendiente(store, [{ t: 'set', c: 'ventas', id: null, data: { totalCent: 50000, fecha: SENTINELA, piezas: ['p1'] } }], { tipo: 'venta', texto: 'A-000001' });
+const k = P.guardarConPendiente(tienda(ops => { vistoAlMandar = P.lista()[0]; return new Promise(r => ok = r); }),
+  [{ t: 'set', c: 'ventas', id: null, data: { totalCent: 50000, fecha: SENTINELA, piezas: ['p1'] } }], { tipo: 'venta', texto: 'A-000001' });
 assert.equal(k, 'ventas/auto1');
-assert.deepEqual(vistoAlMandar.ops, [{ t: 'set', c: 'ventas', id: 'auto1', data: { totalCent: 50000, piezas: ['p1'] } }]);
+assert.equal(vistoAlMandar.uid, 'ana');
+assert.match(vistoAlMandar.opId, /^[0-9a-f-]{36}$/);
+assert.deepEqual(vistoAlMandar.ops, [{ t: 'set', c: 'ventas', id: 'auto1', data: { totalCent: 50000, piezas: ['p1'], opId: vistoAlMandar.opId } }]);
 ok(); await espera();
 assert.equal(P.lista().length, 0);
 
 // 2) El servidor rechaza → conflicto con sus datos para recapturar.
-const malo = { newId: () => 'x', commit: () => Promise.reject(Object.assign(new Error('x'), { code: 'permission-denied' })) };
-P.guardarConPendiente(malo, [{ t: 'set', c: 'ventas', id: 'A-000002', data: { totalCent: 100 } }], { tipo: 'venta' });
+P.guardarConPendiente(tienda(rechaza), [{ t: 'set', c: 'ventas', id: 'A-000002', data: { totalCent: 100 } }], { tipo: 'venta' });
 await espera();
 assert.equal(P.lista()[0].estado, 'conflicto');
 assert.equal(P.lista()[0].ops[0].data.totalCent, 100);
 assert.equal(conflictos, 1);
 P.confirmar('ventas/A-000002');
 
-// 3) Sin documento nuevo no se acepta.
-assert.throws(() => P.guardarConPendiente(store, [{ t: 'update', c: 'piezas', id: 'p1', data: {} }], { tipo: 'x' }));
+// 3) Sin documento nuevo con firma no se acepta (ni bitácora ni errores).
+assert.throws(() => P.guardarConPendiente(tienda(rechaza), [{ t: 'update', c: 'piezas', id: 'p1', data: {} }], { tipo: 'x' }));
+assert.throws(() => P.guardarConPendiente(tienda(rechaza), [{ t: 'set', c: 'bitacora', id: 'b1', data: {} }], { tipo: 'x' }));
 
-// 4) Al abrir: existe → sale; no existe → conflicto; la consulta falla → sigue pendiente.
-mem.set('alucines-pendientes-v1', JSON.stringify(Object.fromEntries(['si', 'no', 'red'].map(id =>
-  [`ventas/${id}`, { clave: `ventas/${id}`, c: 'ventas', id, estado: 'pendiente', desde: 0, ops: [] }]))));
-await P.revisarAlAbrir({ esperarSubida: async () => {}, getServidor: async (c, id) => {
-  if (id === 'red') throw new Error('sin red'); return id === 'si' ? { id } : null; } });
-assert.deepEqual(Object.fromEntries(P.lista().map(p => [p.id, p.estado])), { no: 'conflicto', red: 'pendiente' });
+// 4) Al abrir: solo los de esta cuenta. Existe con su opId y creadoPor → sale; otro ocupó el folio → conflicto;
+//    no existe → conflicto; la consulta falla → sigue; de otra cuenta → no se toca.
+const pend = (id, uid = 'ana') => [`ventas/${id}`, { clave: `ventas/${id}`, c: 'ventas', id, uid, opId: 'op-' + id, estado: 'pendiente', desde: 0, ops: [] }];
+mem.set('alucines-pendientes-v1', JSON.stringify(Object.fromEntries([pend('si'), pend('ocupado'), pend('otroAutor'), pend('no'), pend('red'), pend('deBeto', 'beto')])));
+const servidor = { si: { creadoPor: 'ana', opId: 'op-si' }, ocupado: { creadoPor: 'ana', opId: 'op-otra' }, otroAutor: { creadoPor: 'beto', opId: 'op-otroAutor' } };
+await P.revisarAlAbrir({ uid: () => 'ana', esperarSubida: async () => {}, getServidor: async (c, id) => {
+  if (id === 'red') throw new Error('sin red'); return servidor[id] || null; } });
+assert.deepEqual(Object.fromEntries(P.lista().map(p => [p.id, p.estado])),
+  { ocupado: 'conflicto', otroAutor: 'conflicto', no: 'conflicto', red: 'pendiente', deBeto: 'pendiente' });
+assert.equal(P.lista().find(p => p.id === 'ocupado').motivo, 'Otro registro ocupó ese folio');
+P.vaciar();
 
-// 5) Lista dañada: no se sobrescribe, se ve como conflicto. Memoria llena: avisa.
+// 5) Memoria del celular llena: la venta sigue en la lista (en RAM), un rechazo sale en rojo y avisa.
+llena = true; fallas = 0;
+P.guardarConPendiente(tienda(rechaza), [{ t: 'set', c: 'ventas', id: 'A-000009', data: { totalCent: 7 } }], { tipo: 'venta' });
+assert.equal(P.lista().length, 1);
+assert.ok(fallas >= 1);
+await espera();
+assert.equal(P.lista()[0].estado, 'conflicto');
+llena = false; P.vaciar();
+
+// 6) Lista dañada: no se sobrescribe, se ve como conflicto, y lo nuevo también cuenta (en RAM).
 mem.set('alucines-pendientes-v1', '{roto');
-assert.equal(P.lista()[0].clave, 'danado');
-P.confirmar('ventas/no');
+P.guardarConPendiente(tienda(() => new Promise(() => {})), [{ t: 'set', c: 'ventas', id: 'A-000010', data: {} }], { tipo: 'venta' });
+assert.deepEqual(P.lista().map(p => p.clave), ['danado', 'ventas/A-000010']);
 assert.equal(mem.get('alucines-pendientes-v1'), '{roto');
-assert.equal(fallas, 1);
-P.vaciar(); llena = true;
-P.guardarConPendiente({ newId: () => 'y', commit: () => new Promise(() => {}) }, [{ t: 'set', c: 'ventas', id: null, data: {} }], { tipo: 'venta' });
-assert.equal(fallas, 2);
+P.vaciar();
+assert.equal(P.lista().length, 0);
 console.log('pendientes: todo bien');

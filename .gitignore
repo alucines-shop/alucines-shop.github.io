@@ -10,3 +10,5 @@ respaldos/
 *-firebase-adminsdk-*.json
 serviceAccount*.json
 .claude/settings.local.json
+respaldo*.json
+*.csv
