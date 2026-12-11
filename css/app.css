@@ -38,6 +38,8 @@ body.arrancando #acceso { visibility: hidden; opacity: 0; }
 .aviso.tocable { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .aviso.tocable .ico-fin { margin-left: auto; align-self: center; color: var(--color-texto-tenue); }
 .kpi { text-align: left; font: inherit; color: inherit; }
+/* Montos largos ($123,456.00) caben en los mosaicos chicos a 320 px. */
+.kpi:not(.kpi--destacado) .kpi-valor { font-size: clamp(.9375rem, 4.8vw, var(--texto-24)); }
 .mosaico--menu { text-align: left; font: inherit; color: inherit; }
 .volver { margin: 0 0 var(--espacio-4) calc(var(--espacio-3) * -1); }
 .salir { margin-top: var(--espacio-8); text-align: center; }

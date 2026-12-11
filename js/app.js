@@ -164,7 +164,7 @@ $('#f-crear').addEventListener('submit', async ev => {
   const nombre = $('#c-nombre').value.trim(), correo = $('#c-correo').value.trim(), pass = $('#c-pass').value;
   mensaje('#c-msg', '');
   if (!revisarCampos(ev.target, [[$('#c-nombre'), nombre ? '' : 'Escribe tu nombre.'], [$('#c-correo'), errCorreo($('#c-correo'))],
-    [$('#c-pass'), pass.length >= 10 ? '' : 'La contraseña debe tener 10 letras o números como mínimo.']])) return;
+    [$('#c-pass'), pass.length >= 10 ? '' : 'Te faltan letras o números.']])) return;
   const btn = ev.submitter; btn.disabled = true;
   try { await store.crearCuenta(nombre, correo, pass); }
   catch (e) { mensaje('#c-msg', errorFirebase(e)); }
