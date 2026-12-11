@@ -210,7 +210,7 @@ function menu(ico, tit, sub, onclick, alerta = false) {
 }
 // KPI de Inicio. tipo: '' | 'destacado' | 'ok' | 'error' | 'aviso' | 'info'
 function kpi({ ico, tit, valor, pie, tipo = '', onclick }) {
-  return h(onclick ? 'button' : 'div', { type: onclick ? 'button' : null, class: 'kpi' + (tipo ? ' kpi--' + tipo : ''), onclick },
+  return h(onclick ? 'button' : 'div', { type: onclick ? 'button' : null, class: 'kpi' + tipo.split(' ').filter(Boolean).map(t => ' kpi--' + t).join(''), onclick },
     h('span', { class: 'kpi-titulo' }, icono(ico, { tam: 16 }), tit),
     h('span', { class: 'kpi-valor ' + (typeof valor === 'string' && valor.startsWith('$') ? 'dinero' : 'num') }, valor),
     pie && h('span', { class: 'kpi-pie' }, pie));
@@ -242,7 +242,7 @@ const VISTAS = {
         kpi({ ico: 'hand-coins', tit: 'Te deben', valor: dinero(0), pie: '0 clientas', tipo: 'error', onclick: () => ir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
         kpi({ ico: 'package-check', tit: 'Existencias', valor: '0', pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
-        kpi({ ico: 'hourglass', tit: 'Por liberar ML / Amazon', valor: dinero(0), pie: 'Esperan depósito', tipo: 'info' }),
+        kpi({ ico: 'hourglass', tit: 'Por liberar ML / Amazon', valor: dinero(0), pie: 'Esperan depósito', tipo: 'info ancho' }),
       ),
       h('p', { class: 'tenue nota-pie' }, 'Los números se llenan solos cuando empieces a registrar compras y ventas.'),
     ];

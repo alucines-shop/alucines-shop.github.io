@@ -62,3 +62,7 @@ body.pagina { padding: var(--espacio-6) var(--espacio-4); display: flex; justify
 .legal a { color: var(--color-marca); }
 .legal .centro { text-align: center; margin-top: var(--espacio-6); }
 .legal a.btn { text-decoration: none; color: var(--color-sobre-marca); }
+
+/* Revisión de diseño 2026-12-11 */
+.kpi--ancho { grid-column: 1 / -1; }
+.arranque-lema { padding-inline: 16px; text-align: center; text-wrap: balance; }
