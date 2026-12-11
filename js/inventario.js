@@ -174,7 +174,7 @@ function quitarPieza(p, tallas) {
 function aPapelera(p) {
   const n = disponibles(p), ocupadas = S.piezas.filter(x => x.productoId === p.id && x.estado !== 'disponible').length;
   if (ocupadas) return alert(`No se puede: ${ocupadas === 1 ? 'tiene 1 pieza apartada o publicada' : `tiene ${ocupadas} piezas apartadas o publicadas`} en Mercado Libre o Amazon. Primero libéralas.`);
-  if (!confirm(`¿Mandar ${p.marca} ${p.modelo} a la papelera?${n ? `\nSus ${n} piezas disponibles dejan de verse en el inventario.` : ''}\nSe puede recuperar desde Más → Papelera.`)) return;
+  if (!confirm(`¿Mandar ${p.marca} ${p.modelo} a la papelera?${n === 1 ? '\nSu única pieza disponible deja de verse en el inventario.' : n ? `\nSus ${n} piezas disponibles dejan de verse en el inventario.` : ''}\nSe puede recuperar desde Más → Papelera.`)) return;
   const cambiar = activo => ctx.store.commit([{ t: 'update', c: 'productos', id: p.id, data: { activo } }])
     .catch(e => { console.warn(e); avisar('No se pudo guardar el cambio. Intenta otra vez.', true); });
   cambiar(false); hoja.cerrar();
