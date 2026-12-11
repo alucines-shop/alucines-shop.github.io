@@ -9,13 +9,13 @@ import * as P from './pendientes.js';
 import { fotoMini, esFotoMini } from './fotos.js';
 
 export const TIPOS = {
-  tenis: { n: 'Tenis', ico: 'tag', tallas: ['22', '22.5', '23', '23.5', '24', '24.5', '25', '25.5', '26', '26.5', '27', '27.5', '28', '28.5', '29', '30'] },
+  tenis: { n: 'Tenis', ico: 'footprints', tallas: ['22', '22.5', '23', '23.5', '24', '24.5', '25', '25.5', '26', '26.5', '27', '27.5', '28', '28.5', '29', '30'] },
   ropa: { n: 'Ropa', ico: 'shirt', tallas: ['XCH', 'CH', 'M', 'G', 'XL', 'XXL'] },
-  pantalon: { n: 'Pantalón', ico: 'shirt', tallas: ['26', '28', '29', '30', '31', '32', '33', '34', '36', '38', '40'] },
-  bolsa: { n: 'Bolsas', u: 'Bolsa', ico: 'shopping-bag', tallas: ['Única'] },
-  gorra: { n: 'Gorras', u: 'Gorra', ico: 'tag', tallas: ['Única'] },
-  accesorio: { n: 'Accesorios', u: 'Accesorio', ico: 'tag', tallas: ['Única'] },
-  perfume: { n: 'Perfumes', u: 'Perfume', ico: 'package', tallas: ['30 ml', '50 ml', '100 ml', '200 ml'] },
+  pantalon: { n: 'Pantalón', ico: 'ruler', tallas: ['26', '28', '29', '30', '31', '32', '33', '34', '36', '38', '40'] },
+  bolsa: { n: 'Bolsas', u: 'Bolsa', ico: 'handbag', tallas: ['Única'] },
+  gorra: { n: 'Gorras', u: 'Gorra', ico: 'crown', tallas: ['Única'] },
+  accesorio: { n: 'Accesorios', u: 'Accesorio', ico: 'glasses', tallas: ['Única'] },
+  perfume: { n: 'Perfumes', u: 'Perfume', ico: 'spray-can', tallas: ['30 ml', '50 ml', '100 ml', '200 ml'] },
 };
 const VIVAS = ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba'];
 const MAX_PIEZAS = 120;   // por guardada: pieza + movimiento = 2 operaciones; todo debe caber en UN paquete (400) para que sea todo o nada

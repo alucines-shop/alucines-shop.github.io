@@ -93,7 +93,7 @@ body.pagina { padding: var(--espacio-6) var(--espacio-4); display: flex; justify
 .boton-espacio { margin-top: var(--espacio-4); }
 .form-producto .campo + .campo, .form-producto .campo { margin-top: var(--espacio-4); }
 .form-producto .campo:first-child { margin-top: 0; }
-.foto-campo { display: grid; grid-template-columns: 96px 1fr; gap: var(--espacio-3); align-items: center; }
+.foto-campo { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--espacio-3); align-items: center; }
 .foto-campo .vitrina { border-radius: var(--radio); }
 .foto-campo .vitrina img { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
 .foto-campo .grupo-btns { flex-direction: column; }
@@ -107,3 +107,5 @@ body.pagina { padding: var(--espacio-6) var(--espacio-4); display: flex; justify
 .cantidad-n { min-width: 2ch; text-align: center; font-weight: var(--peso-fuerte); font-variant-numeric: tabular-nums; }
 .cantidades .tenue { margin-top: var(--espacio-2); font-size: var(--texto-14); }
 .toast-accion { margin-left: auto; color: inherit; text-decoration: underline; }
+.foto-campo .btn { white-space: normal; text-align: center; }
+.mosaico .mosaico-dato { margin-top: auto; }
