@@ -1,0 +1,13 @@
+# Cambios de la app Alucines
+
+Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
+
+## 0.4.0 — 2026-12-11
+- Dinero en centavos (`js/dinero.js`: `aCent`, `pesos`, `usdAMxn`, `repartir`) y día de México (`js/fechas.js`). Prueba: `node pruebas/dinero.test.mjs`.
+- Versión visible al pie de Más y de la pantalla de entrada; el `CACHE` del modo sin internet usa esta versión.
+- Entrar y Crear cuenta: cada error sale debajo de su campo, en rojo.
+- Reglas de Firestore T0 (folios sin huecos, piezas, abonos, caja, bitácora).
+
+## Antes
+- v4 (2026-12-11): diseño nuevo (tema Alucines, iconos Lucide, fuentes propias).
+- 2026-12-09: primera publicación (entrar, crear cuenta, aprobar cuentas).

@@ -5,4 +5,4 @@ HTML + CSS + JavaScript sin compilar, Firebase (Auth + Firestore, proyecto `aluc
 
 - Datos del negocio en `tiendas/alucines/...`; solo entran cuentas aprobadas (`firestore.rules`).
 - Modo prueba: solo en localhost con `?demo=1` (`&como=pendiente` o `&como=sinverificar` para ver esas pantallas).
-- En cada publicación sube el número de `CACHE` en `sw.js`.
+- En cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí), anótala en `CAMBIOS.md` y pon `git tag v<versión>`.
