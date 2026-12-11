@@ -9,6 +9,8 @@ import { VERSION } from './version.js';
 import { diaDe } from './fechas.js';
 import * as P from './pendientes.js';
 import { vigilarErrores, reportar } from './errores.js';
+import { $, $$, h, avisar, revisarCampos, hoja } from './ui.js';
+import * as Inv from './inventario.js';
 
 // Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
 if (window.top !== window.self) { document.body.hidden = true; throw new Error('La app no se abre dentro de otra página.'); }
@@ -18,53 +20,7 @@ const ES_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 const QS = new URLSearchParams(location.search);
 const DEMO = ES_LOCAL && QS.has('demo');
 
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-
-// Crea elementos sin interpretar HTML: h('div', { class: 'x', onclick: fn }, 'texto', otroElemento)
-function h(tag, attrs, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
-    else el.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const k of kids.flat()) if (k != null && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
-  return el;
-}
-// Mensajito flotante (toast) con icono de éxito o de error.
-function avisar(txt, error = false) {
-  const t = h('div', { class: 'toast ' + (error ? 'toast--error' : 'toast--ok') },
-    icono(error ? 'circle-alert' : 'circle-check-big'), h('span', null, txt));
-  $('#toasts').append(t);
-  setTimeout(() => { t.classList.add('sale'); setTimeout(() => t.remove(), 260); }, 2600);
-}
 function mensaje(sel, txt, tipo = 'mal') { const m = $(sel); m.className = 'msg ' + tipo; m.textContent = txt; }
-// Error debajo de su campo (paso 10 de diseño): borde rojo, aria-invalid y el texto ligado con aria-describedby.
-function errorCampo(input, txt) {
-  const id = input.id + '-error';
-  let p = document.getElementById(id);
-  if (!p) {
-    p = h('p', { class: 'campo-error', id });
-    input.closest('.campo').append(p);
-    input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), id].filter(Boolean).join(' '));
-  }
-  p.hidden = false; p.replaceChildren(icono('circle-alert'), txt);
-  input.closest('.campo').classList.add('campo--error'); input.setAttribute('aria-invalid', 'true');
-}
-function limpiarErrores(form) {
-  form.querySelectorAll('.campo--error').forEach(c => c.classList.remove('campo--error'));
-  form.querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
-  form.querySelectorAll('.campo-error').forEach(p => { p.hidden = true; p.replaceChildren(); });
-}
-// Revisa los campos de un formulario: [input, mensaje si está mal | ''] → marca todos y enfoca el primero. true = todo bien.
-function revisarCampos(form, pruebas) {
-  limpiarErrores(form);
-  const malos = pruebas.filter(([input, txt]) => txt && (errorCampo(input, txt), true));
-  if (malos.length) malos[0][0].focus();
-  return !malos.length;
-}
 const errCorreo = i => !i.value.trim() ? 'Escribe tu correo.' : !i.checkValidity() ? 'Revisa que el correo esté bien escrito.' : '';
 const errorFirebase = e => ({
   'auth/invalid-credential': 'El correo o la contraseña no coinciden.',
@@ -122,7 +78,7 @@ function alCambiarCuenta(u) {
     if (m && m.activo) { if (!antes) entrarApp(); return; }
     if (antes) {
       // Le quitaron el acceso: se deja de escuchar todo y se limpia la pantalla.
-      store.cancelar(); escuchando = false; S.solicitudes = []; S.miembros = [];
+      store.cancelar(); hoja.cerrar(); escuchando = false; S.solicitudes = []; S.miembros = [];
       $('#vista').replaceChildren(); avisar('Tu acceso fue retirado.', true);
     }
     $('#app').hidden = true;
@@ -233,6 +189,7 @@ function entrarApp() {
       store.listen('solicitudes', null, l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
       store.listen('miembros', null, l => { S.miembros = l; pintar(); }, e => console.warn(e));
     }
+    Inv.escuchar({ store, esAdmin, pintar, necesitaRed });
     if (navigator.onLine) P.revisarAlAbrir(store).catch(e => console.warn(e));
   }
   ir(pestana);
@@ -247,7 +204,7 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir' };
+const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -320,13 +277,17 @@ const VISTAS = {
         kpi({ ico: 'trending-up', tit: 'Ganancia real', valor: pesos(0), pie: 'Este mes', tipo: 'ok' }),
         kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(0), pie: '0 clientas', tipo: 'error', onclick: () => ir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
-        kpi({ ico: 'package-check', tit: 'Existencias', valor: '0', pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
+        kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
         kpi({ ico: 'hourglass', tit: 'Por liberar ML / Amazon', valor: pesos(0), pie: 'Esperan depósito', tipo: 'info ancho' }),
       ),
       h('p', { class: 'tenue nota-pie' }, 'Los números se llenan solos cuando empieces a registrar compras y ventas.'),
     ];
   },
-  inventario: () => pronto('package', 'Aquí verás cada pieza en mosaicos con sus tallas: verde disponible, rojo vendida, amarillo apartada y azul en Mercado Libre o Amazon.'),
+  inventario: Inv.vista,
+  papelera() {
+    if (!esAdmin()) return pronto('lock', 'Solo un administrador puede ver la papelera.');
+    return [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Inv.papelera()];
+  },
   vender: () => pronto('shopping-cart', 'Aquí vas a cobrar: buscas la pieza, eliges la talla, aplicas el descuento y registras el pago o el abono.'),
   clientas: () => pronto('users', 'Aquí verás a tus clientas: a la izquierda las que te deben y a la derecha las que están al corriente.'),
   mas() {
@@ -344,6 +305,7 @@ const VISTAS = {
         m('badge-percent', 'Promociones', 'Descuentos con fecha'),
         m('chart-column', 'Resumen y ganancias', 'Día, semana y mes'),
         m('database-backup', 'Respaldo', 'Descargar en Excel'),
+        esAdmin() && menu('trash-2', 'Papelera', 'Recuperar lo borrado', () => abrir('papelera')),
         esAdmin() && menu('user-cog', 'Cuentas', n ? `${n} por aprobar` : 'Quién puede entrar', () => abrir('cuentas'), n > 0),
       ),
       h('div', { class: 'salir' }, h('button', { type: 'button', class: 'btn btn--peligro', onclick: salir }, icono('log-out'), 'Salir')),

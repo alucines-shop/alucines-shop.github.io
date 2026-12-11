@@ -232,5 +232,16 @@ function seed(como) {
   const solicitudes = como === 'admin'
     ? { 'demo-dueno': { correo: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', creado: hoy } }
     : {};
-  return { miembros, solicitudes, ajustes: {} };
+  // Inventario de ejemplo (sin fotos): [tipo, marca, modelo, color, precio, tallas por pieza]
+  const productos = {}, piezas = {};
+  [['tenis', 'Steve Madden', 'Tenis Possession', 'Blanco/rosa', 169000, ['24', '27', '27', '27.5']],
+   ['bolsa', 'Coach', 'Bolsa Tote City', 'Camel', 489000, ['Única']],
+   ['ropa', 'EA7 Emporio Armani', 'Playera logo', 'Negro', 129000, ['M', 'G', 'XL']],
+   ['perfume', 'Michael Kors', 'Wonderlust', '', 215000, ['100 ml']],
+   ['pantalon', 'True Religion', 'Pantalón Ricky straight', 'Azul', 185000, []]].forEach(([tipo, marca, modelo, color, precioCent, tallas], i) => {
+    const pid = 'demo-p' + i;
+    productos[pid] = { tipo, marca, modelo, color, precioCent, fotoMini: null, activo: true, creadoPor: 'demo-admin' };
+    tallas.forEach((talla, j) => { piezas[`${pid}-${j}`] = { productoId: pid, codigo: `AL-DEMO${i}${j}`, talla, color, costoCent: Math.round(precioCent * 0.45), estado: j === 3 ? 'apartada' : 'disponible', creadoPor: 'demo-admin' }; });
+  });
+  return { miembros, solicitudes, ajustes: {}, productos, piezas };
 }

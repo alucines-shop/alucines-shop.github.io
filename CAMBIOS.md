@@ -2,6 +2,12 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.6.0 — 2026-12-11 (T4 inventario)
+- Inventario en mosaicos: disponibles / agotados, buscador, filtros por tipo y tallas de colores.
+- Agregar producto con foto (se achica en el celular) y piezas por talla; funciona sin internet. Editar y agregar más piezas.
+- Admin: costo y ganancia por pieza, quitar una pieza (con internet y motivo), papelera con Deshacer y Recuperar.
+- Cada pieza que entra o sale deja su movimiento (kardex). Inicio cuenta las existencias.
+
 ## 0.5.1 — 2026-12-11
 - Si a una cuenta le quitan el acceso y dejó algo sin subir, la pantalla de espera lo muestra y deja salir avisando que se pierde.
 - Aviso de privacidad: registro de errores y copia en el celular.

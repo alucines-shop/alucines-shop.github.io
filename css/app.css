@@ -76,3 +76,34 @@ body.pagina { padding: var(--espacio-6) var(--espacio-4); display: flex; justify
 /* Revisión de diseño 2026-12-11 */
 .kpi--ancho { grid-column: 1 / -1; }
 .arranque-lema { padding-inline: 16px; text-align: center; text-wrap: balance; }
+
+/* ===== Inventario (T4) ===== */
+.barra-busqueda { display: grid; gap: var(--espacio-3); margin-bottom: var(--espacio-4); }
+@media (min-width: 768px) { .barra-busqueda { grid-template-columns: minmax(0, 360px) 1fr; align-items: center; } }
+.leyenda .l-disp { background: var(--color-ok); } .leyenda .l-apar { background: var(--color-aviso); } .leyenda .l-pub { background: var(--color-info); }
+.leyenda--inv { margin-bottom: var(--espacio-4); column-gap: var(--espacio-4); row-gap: var(--espacio-2); }
+.vacio--ancho { grid-column: 1 / -1; }
+.mosaico { text-align: left; font: inherit; color: inherit; }
+.vitrina--sin-foto { display: grid; place-items: center; color: var(--color-texto-tenue); }
+.vitrina--sin-foto .ico { width: 40%; height: 40%; stroke-width: 1.25; }
+.hoja-precio { display: flex; align-items: baseline; justify-content: space-between; gap: var(--espacio-3); margin: var(--espacio-3) 0 var(--espacio-5); }
+.hoja-cuerpo > .vitrina { border-radius: var(--radio-grande); max-width: 320px; margin: 0 auto; }
+.rotulo { margin-bottom: var(--espacio-2); }
+.rotulo--espacio { margin-top: var(--espacio-5); }
+.boton-espacio { margin-top: var(--espacio-4); }
+.form-producto .campo + .campo, .form-producto .campo { margin-top: var(--espacio-4); }
+.form-producto .campo:first-child { margin-top: 0; }
+.foto-campo { display: grid; grid-template-columns: 96px 1fr; gap: var(--espacio-3); align-items: center; }
+.foto-campo .vitrina { border-radius: var(--radio); }
+.foto-campo .vitrina img { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
+.foto-campo .grupo-btns { flex-direction: column; }
+.tallas button.talla { font: inherit; cursor: pointer; background: var(--color-superficie-2); color: var(--color-texto); }
+.tallas button.talla.talla--disp { background: var(--tinte-ok); color: var(--color-ok); }
+.en-linea { display: flex; gap: var(--espacio-2); }
+.en-linea input { flex: 1; min-width: 0; }
+.cantidades { margin-top: var(--espacio-3); }
+.cantidad { display: flex; align-items: center; gap: var(--espacio-2); padding: var(--espacio-1) 0; border-bottom: 1px solid var(--color-borde); }
+.cantidad b { flex: 1; }
+.cantidad-n { min-width: 2ch; text-align: center; font-weight: var(--peso-fuerte); font-variant-numeric: tabular-nums; }
+.cantidades .tenue { margin-top: var(--espacio-2); font-size: var(--texto-14); }
+.toast-accion { margin-left: auto; color: inherit; text-decoration: underline; }

@@ -109,6 +109,18 @@
   </nav>
 </div>
 
+<!-- Hoja de detalle (producto, formularios) -->
+<div class="velo" id="velo"></div>
+<div class="hoja" id="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo">
+  <div class="hoja-asa" aria-hidden="true"></div>
+  <div class="hoja-cabeza">
+    <h2 id="hoja-titulo">Detalle</h2>
+    <button class="btn-icono" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="icons/sprite.svg#i-x"/></svg></button>
+  </div>
+  <div class="hoja-cuerpo" id="hoja-cuerpo"></div>
+  <div class="hoja-pie" id="hoja-pie" hidden></div>
+</div>
+
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>
