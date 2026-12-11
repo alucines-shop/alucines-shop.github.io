@@ -6,6 +6,9 @@ import { createStore } from './store.js';
 import { icono, iniciales } from './iconos.js';
 import { pesos } from './dinero.js';
 import { VERSION } from './version.js';
+import { diaDe } from './fechas.js';
+import * as P from './pendientes.js';
+import { vigilarErrores, reportar } from './errores.js';
 
 // Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
 if (window.top !== window.self) { document.body.hidden = true; throw new Error('La app no se abre dentro de otra página.'); }
@@ -93,7 +96,10 @@ $('#version-acceso').textContent = 'Versión ' + VERSION;
 
 async function iniciar() {
   if (DEMO) $('#demo-tag').hidden = false;
-  store = await createStore(firebaseConfig, { demo: DEMO, como: QS.get('como') || 'admin' });
+  store = await createStore(firebaseConfig, { demo: DEMO, como: QS.get('como') || 'admin', simular: QS.get('simular') || '' });
+  // Errores al registro (solo con una cuenta con acceso: las reglas lo piden). No se espera: sin internet sube después.
+  vigilarErrores(doc => miembro?.activo && store.commit([{ t: 'set', c: 'errores', id: null,
+    data: { ...doc, pantalla: String(subvista || pestana).slice(0, 40), dia: diaDe(), fecha: store.ahora(), uid: yo.uid } }]));
   store.onAuth(alCambiarCuenta);
   if ('serviceWorker' in navigator && !ES_LOCAL) navigator.serviceWorker.register('sw.js?v=' + VERSION, { scope: './' }).catch(() => {});
 }
@@ -193,7 +199,13 @@ $('#w-copiar').addEventListener('click', async () => {
 });
 
 async function salir() {
-  const limpio = await store.salir();
+  let limpio = await store.salir();
+  if (limpio === 'pendientes') {
+    const n = P.lista().length, que = n === 1 ? '1 movimiento sin subir' : `${n} movimientos sin subir`;
+    if (!esAdmin()) return avisar(`Tienes ${que}. Conéctate a internet antes de salir.`, true);
+    if (!confirm(`Tienes ${que} a internet. Si sales ahora SE PIERDEN. ¿Salir de todos modos?`)) return;
+    limpio = await store.salir(true);
+  }
   if (!limpio) alert('Saliste, pero la app sigue abierta en otra pestaña o ventana. Ciérrala para que no quede ninguna copia de los datos en este aparato.');
   if (!DEMO) location.reload();
 }
@@ -208,9 +220,10 @@ function entrarApp() {
   if (!escuchando) {
     escuchando = true;
     if (esAdmin()) {   // solo un administrador ve quién pide entrar y la lista de cuentas
-      store.listen('solicitudes', l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
-      store.listen('miembros', l => { S.miembros = l; pintar(); }, e => console.warn(e));
+      store.listen('solicitudes', null, l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
+      store.listen('miembros', null, l => { S.miembros = l; pintar(); }, e => console.warn(e));
     }
+    if (navigator.onLine) P.revisarAlAbrir(store).catch(e => console.warn(e));
   }
   ir(pestana);
 }
@@ -224,7 +237,30 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas' };
+const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir' };
+
+// ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
+// navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
+function pintarRed() {
+  const l = P.lista(), conf = l.filter(p => p.estado === 'conflicto').length, pend = l.length - conf, sinRed = !navigator.onLine;
+  const b = $('#red');
+  b.hidden = !conf && !pend && !sinRed;
+  b.className = 'chip ' + (conf ? 'chip--error' : 'chip--aviso');
+  const nPend = pend === 1 ? '1 pendiente' : `${pend} pendientes`;
+  // En pantallas chicas "Sin conexión · " se esconde si hay pendientes (el icono ya lo dice); el lector de pantalla oye todo.
+  const txt = conf ? [`Conflicto: revisa ${conf}`] : sinRed && pend ? [h('span', { class: 'solo-ancho' }, 'Sin conexión · '), nPend]
+    : [sinRed ? 'Sin conexión' : nPend];
+  b.setAttribute('aria-label', conf ? `Conflicto: revisa ${conf}` : [sinRed && 'Sin conexión', pend && nPend].filter(Boolean).join(', '));
+  b.replaceChildren(icono(conf ? 'triangle-alert' : sinRed ? 'wifi-off' : 'cloud-sync', { tam: 16 }), ...txt);
+  if (subvista === 'pendientes') pintar();
+}
+$('#red').addEventListener('click', () => abrir('pendientes'));
+addEventListener('online', () => { pintarRed(); if (miembro?.activo) P.revisarAlAbrir(store).catch(e => console.warn(e)); });
+addEventListener('offline', pintarRed);
+P.alCambiar(pintarRed);
+P.siHayConflicto(p => { avisar('Algo no se pudo subir. Toca el aviso rojo de arriba.', true); reportar('conflicto: ' + p.tipo, 'pendientes'); });
+// Lo que necesita internet (aprobar cuentas, cancelar, ajustar…) avisa en vez de quedarse esperando.
+const necesitaRed = () => !navigator.onLine && (avisar('Esto necesita internet. Conéctate y vuelve a intentar.', true), true);
 
 function pintar() {
   if ($('#app').hidden) return;
@@ -337,10 +373,31 @@ const VISTAS = {
       h('p', { class: 'nota' }, 'Aprueba solo a personas que conoces. “Vendedora” puede vender y apartar; “Administrador” además aprueba cuentas y cambia ajustes.'),
     ];
   },
+  pendientes() {
+    const l = P.lista().sort((a, b) => (b.estado === 'conflicto') - (a.estado === 'conflicto') || a.desde - b.desde);
+    const hora = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const filas = l.map(p => {
+      const conf = p.estado === 'conflicto';
+      return h('div', { class: 'fila' },
+        icono(conf ? 'triangle-alert' : 'cloud-sync', { clase: conf ? 'texto-error' : 'texto-aviso' }),
+        h('div', { class: 'fila-texto' }, h('b', null, p.texto || p.tipo), h('span', null, conf ? `${p.motivo} · ${hora(p.desde)}` : `Guardado en el celular · ${hora(p.desde)}`)),
+        h('div', { class: 'fila-acciones' },
+          h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
+          conf && h('button', { type: 'button', class: 'btn btn--secundario btn--chico', onclick: () => P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
+    });
+    return [
+      h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'),
+      !navigator.onLine && h('div', { class: 'aviso aviso--aviso' }, icono('wifi-off'),
+        h('p', null, 'Sin conexión. Puedes seguir trabajando: lo que guardes se sube solo cuando vuelva el internet. No salgas de la app hasta entonces.')),
+      filas.length ? h('section', { class: 'tarjeta' }, filas)
+        : h('div', { class: 'vacio' }, h('div', { class: 'vacio-ilustracion' }, icono('cloud-check')), h('h3', null, 'Todo está subido'), h('p', null, 'No hay nada esperando internet.')),
+    ];
+  },
   pronto: () => pronto('clock', 'Este apartado viene muy pronto.'),
 };
 
 async function aprobar(s, rol) {
+  if (necesitaRed()) return;
   rol = rol === 'admin' ? 'admin' : 'vendedora';
   const que = rol === 'admin' ? 'como ADMINISTRADOR (podrá hacer todo, también aprobar cuentas)' : 'como vendedora';
   if (!confirm(`¿Dar acceso a ${s.nombre} (${s.correo}) ${que}?`)) return;
@@ -353,6 +410,7 @@ async function aprobar(s, rol) {
   } catch (e) { console.warn(e); avisar('No se pudo aprobar. Intenta otra vez.', true); }
 }
 async function rechazar(s) {
+  if (necesitaRed()) return;
   if (!confirm(`¿Rechazar la solicitud de ${s.nombre}? Ya no podrá volver a pedir acceso (puedes dárselo después desde “Cuentas registradas”).`)) return;
   try {
     // Se guarda como cuenta "sin acceso" para que no vuelva a pedir sola (las reglas lo impiden).
@@ -365,6 +423,7 @@ async function rechazar(s) {
   catch (e) { console.warn(e); avisar('No se pudo rechazar. Intenta otra vez.', true); }
 }
 async function cambiarAcceso(m, activo) {
+  if (necesitaRed()) return;
   if (!activo && !confirm(`¿Quitarle el acceso a ${m.nombre}? Ya no podrá entrar.`)) return;
   try {
     await store.commit([{ t: 'update', c: 'miembros', id: m.id, data: { activo, aprobadoPor: yo.uid, aprobadoEl: store.ahora() } }]);

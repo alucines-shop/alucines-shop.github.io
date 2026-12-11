@@ -2,6 +2,15 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.5.0 — 2026-12-11
+- Sin internet la app no se congela: lo guardado queda en una lista propia (`js/pendientes.js`) hasta que el servidor lo confirma.
+- Aviso arriba: "Sin conexión · N pendientes" (ámbar) o "Conflicto" (rojo) → pantalla "Sin subir".
+- Salir queda bloqueado mientras haya algo sin subir (solo un administrador puede forzarlo).
+- Al abrir con internet se revisa lo que quedó pendiente de la vez anterior.
+- `store.js` v2: listas con filtros, `merge`, ids automáticos, `transaccion()`, `getServidor()`.
+- Registro de errores sin datos personales (`js/errores.js` → `errores/`, solo admin lo lee).
+- Aprobar o quitar cuentas avisa si no hay internet en vez de quedarse esperando.
+
 ## 0.4.0 — 2026-12-11
 - Dinero en centavos (`js/dinero.js`: `aCent`, `pesos`, `usdAMxn`, `repartir`) y día de México (`js/fechas.js`). Prueba: `node pruebas/dinero.test.mjs`.
 - Versión visible al pie de Más y de la pantalla de entrada; el `CACHE` del modo sin internet usa esta versión.

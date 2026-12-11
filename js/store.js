@@ -2,14 +2,21 @@
 // así el dueño y la administradora ven lo mismo. Solo entran cuentas aprobadas (lo deciden las reglas: firestore.rules).
 // En modo prueba (solo en la computadora, ?demo=1) usa datos de ejemplo en memoria.
 // Copia local de Firebase dentro del repo (no se carga de internet; ver js/vendor/firebase-13.4.0/LEEME.md).
+import * as P from './pendientes.js';
 const FB = './vendor/firebase-13.4.0/';
 const TIENDA = ['tiendas', 'alucines'];
 // Colecciones que llevan firma (quién creó y quién cambió). miembros, solicitudes y ajustes tienen su propia forma.
-// (bitacora sí lleva firma: las reglas piden creadoPor.)
-const SIN_FIRMA = new Set(['miembros', 'solicitudes', 'ajustes']);
+// (bitacora sí lleva firma: las reglas piden creadoPor. errores no: su regla pide campos exactos.)
+const SIN_FIRMA = new Set(['miembros', 'solicitudes', 'ajustes', 'errores']);
 
-export async function createStore(config, { demo = false, como = 'admin' } = {}) {
-  return demo ? demoStore(como) : firebaseStore(config);
+// Firma de quién creó / cambió. set = documento nuevo; update y merge = cambio.
+const firmar = (o, uid, ahora) => SIN_FIRMA.has(o.c) ? o.data
+  : o.t === 'set' ? { ...o.data, creado: ahora, creadoPor: uid, actualizado: ahora, actualizadoPor: uid }
+  : { ...o.data, actualizado: ahora, actualizadoPor: uid };
+const sinRed = () => Object.assign(new Error('Esto necesita internet. Conéctate y vuelve a intentar.'), { code: 'sin-internet' });
+
+export async function createStore(config, { demo = false, como = 'admin', simular = '' } = {}) {
+  return demo ? demoStore(como, simular) : firebaseStore(config);
 }
 
 async function firebaseStore(cfg) {
@@ -52,9 +59,12 @@ async function firebaseStore(cfg) {
     // Vuelve a leer la cuenta (para saber si ya confirmó su correo) y renueva el permiso que leen las reglas.
     async refrescar() { const u = quien(); if (!u) return null; await A.reload(u); await u.getIdToken(true); return yo(auth.currentUser); },
     olvide: correo => A.sendPasswordResetEmail(auth, correo),
-    // Al salir se borra la copia de los datos que quedó en el celular.
+    // Al salir se borra la copia de los datos que quedó en el celular. Si hay cosas sin subir no sale ('pendientes'),
+    // salvo forzar (solo admin, desde app.js): lo que no subió se pierde.
     // Devuelve false si no se pudo borrar (por ejemplo, la app sigue abierta en otra pestaña).
-    async salir() {
+    async salir(forzar = false) {
+      if (!forzar && P.lista().length) return 'pendientes';
+      P.vaciar();
       cancelar(); unsubs.splice(0).forEach(f => f());
       await A.signOut(auth);
       try { await F.terminate(db); await F.clearIndexedDbPersistence(db); return true; }
@@ -77,30 +87,58 @@ async function firebaseStore(cfg) {
       return F.setDoc(ref('solicitudes', uid), { correo, nombre: nombre.slice(0, 60), creado: F.serverTimestamp() });
     },
     newId: c => F.doc(F.collection(db, ...TIENDA, c)).id,
-    listen(c, cb, onErr) {
-      datos.push(F.onSnapshot(F.collection(db, ...TIENDA, c), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })), s.metadata.fromCache), onErr));
+    // filtros: { donde: [[campo, op, valor]…], orden: [campo, 'desc'], limite: n } o null. Nunca colecciones enormes enteras.
+    // cb(lista, { cache: datos guardados en el celular, subiendo: hay cambios sin confirmar }).
+    listen(c, filtros, cb, onErr) {
+      const { donde = [], orden, limite } = filtros || {};
+      const q = F.query(F.collection(db, ...TIENDA, c), ...donde.map(w => F.where(...w)),
+        ...(orden ? [F.orderBy(...orden)] : []), ...(limite ? [F.limit(limite)] : []));
+      datos.push(F.onSnapshot(q, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })),
+        { cache: s.metadata.fromCache, subiendo: s.metadata.hasPendingWrites }), onErr));
     },
-    // ops: [{ t: 'set' | 'update' | 'del', c: colección, id, data }]. Se guardan juntas (todas o ninguna).
+    // ops: [{ t: 'set' | 'merge' | 'update' | 'del', c: colección, id (null = nuevo), data }]. Se guardan juntas (todas o ninguna).
+    // Les pone id a las que traen null ANTES de esperar (quien llama lo lee en ops[i].id). La promesa se cumple cuando el
+    // servidor confirma: sin internet tarda hasta que vuelva, así que para no congelar la pantalla usar guardarConPendiente.
     async commit(ops) {
+      for (const o of ops) if (o.id == null) o.id = F.doc(F.collection(db, ...TIENDA, o.c)).id;
       const uid = quien().uid, ahora = F.serverTimestamp();
-      for (let i = 0; i < ops.length; i += 400) {
+      for (let i = 0; i < ops.length; i += 400) {   // shortcut: más de 400 operaciones ya no van en un solo paquete; ninguna pantalla manda tantas
         const b = F.writeBatch(db);
         for (const o of ops.slice(i, i + 400)) {
           const r = ref(o.c, o.id);
-          const firma = !SIN_FIRMA.has(o.c);
           if (o.t === 'del') b.delete(r);
-          else if (o.t === 'update') b.update(r, firma ? { ...o.data, actualizado: ahora, actualizadoPor: uid } : o.data);
-          else b.set(r, firma ? { ...o.data, creado: ahora, creadoPor: uid, actualizado: ahora, actualizadoPor: uid } : o.data);
+          else if (o.t === 'update') b.update(r, firmar(o, uid, ahora));
+          else b.set(r, firmar(o, uid, ahora), { merge: o.t === 'merge' });
         }
         await b.commit();
       }
     },
+    // Leer y escribir con la última versión del servidor (vender con internet). Sin internet avisa de inmediato.
+    // fn recibe { get(c, id) → doc | null, escribir(op) } con las mismas ops que commit.
+    async transaccion(fn) {
+      if (!navigator.onLine) throw sinRed();
+      const uid = quien().uid, ahora = F.serverTimestamp();
+      return F.runTransaction(db, tx => fn({
+        get: async (c, id) => { const s = await tx.get(ref(c, id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
+        escribir(o) {
+          if (o.id == null) o.id = F.doc(F.collection(db, ...TIENDA, o.c)).id;
+          const r = ref(o.c, o.id);
+          if (o.t === 'del') tx.delete(r);
+          else if (o.t === 'update') tx.update(r, firmar(o, uid, ahora));
+          else tx.set(r, firmar(o, uid, ahora), { merge: o.t === 'merge' });
+        },
+      }));
+    },
+    // Lee directo del servidor (no de la copia del celular). Sin internet falla.
+    async getServidor(c, id) { const s = await F.getDocFromServer(ref(c, id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
+    esperarSubida: () => F.waitForPendingWrites(db),
     ahora: () => F.serverTimestamp(),
   };
 }
 
 // ===== Modo prueba: todo en memoria, nada sale de la computadora =====
-function demoStore(como) {
+// simular (solo para probar): 'sinred' = nada se confirma, como sin internet · 'rechazar' = el servidor rechaza cada paquete.
+function demoStore(como, simular) {
   const data = seed(como);
   const subs = {}, miembroSubs = [];
   let n = 0, cbAuth = null, usuario = null;
@@ -123,27 +161,58 @@ function demoStore(como) {
     async reenviarCorreo() {},
     async refrescar() { if (usuario) usuario.verificado = true; return usuario; },
     async olvide() {},
-    async salir() { for (const k in subs) delete subs[k]; usuario = null; miembroSubs.length = 0; cbAuth(null); return true; },
+    async salir(forzar = false) {
+      if (!forzar && P.lista().length) return 'pendientes';
+      P.vaciar(); for (const k in subs) delete subs[k]; usuario = null; miembroSubs.length = 0; cbAuth(null); return true;
+    },
     cancelar() { for (const k in subs) delete subs[k]; },
     async borrarMiCuenta() { if (usuario) delete data.solicitudes[usuario.uid]; usuario = null; miembroSubs.length = 0; cbAuth(null); },
     escucharMiembro(uid, cb) { miembroSubs.push(cb); setTimeout(() => cb(data.miembros[uid] || null), 30); },
     async miSolicitud(uid) { return data.solicitudes[uid] || null; },
     async pedirAcceso(uid, nombre, correo) { data.solicitudes[uid] = { correo, nombre, creado: new Date() }; emit('solicitudes'); },
     newId: () => 'd' + Date.now().toString(36) + (n++),
-    listen(c, cb) { (subs[c] = subs[c] || []).push(cb); setTimeout(() => cb(lista(c), false), 30); },
-    async commit(ops) {
-      const touched = new Set();
+    listen(c, filtros, cb) {
+      const f = l => filtrar(l, filtros);
+      (subs[c] = subs[c] || []).push(l => cb(f(l), { cache: simular === 'sinred', subiendo: false }));
+      setTimeout(() => cb(f(lista(c)), { cache: simular === 'sinred', subiendo: false }), 30);
+    },
+    commit(ops) {
+      for (const o of ops) if (o.id == null) o.id = 'd' + Date.now().toString(36) + (n++);
+      const antes = structuredClone(data), touched = new Set();
       for (const o of ops) {
         data[o.c] = data[o.c] || {};
         if (o.t === 'del') delete data[o.c][o.id];
-        else if (o.t === 'update') data[o.c][o.id] = { ...(data[o.c][o.id] || {}), ...o.data };
+        else if (o.t === 'update' || o.t === 'merge') data[o.c][o.id] = { ...(data[o.c][o.id] || {}), ...o.data };
         else data[o.c][o.id] = { ...o.data };
         touched.add(o.c);
       }
       touched.forEach(emit);
+      if (simular === 'sinred') return new Promise(() => {});   // como Firestore sin internet: se ve en pantalla, no se confirma
+      if (simular === 'rechazar') return new Promise((_, no) => setTimeout(() => {
+        for (const c of touched) data[c] = antes[c] || {};   // el servidor lo rechaza y el celular lo deshace
+        touched.forEach(emit); no(Object.assign(new Error('rechazado'), { code: 'permission-denied' }));
+      }, 400));
+      return Promise.resolve();
     },
+    async transaccion(fn) {
+      if (simular === 'sinred' || !navigator.onLine) throw sinRed();
+      const ops = [], r = await fn({ get: async (c, id) => (data[c] || {})[id] ? { id, ...data[c][id] } : null, escribir: o => ops.push(o) });
+      await this.commit(ops); return r;
+    },
+    async getServidor(c, id) { if (simular === 'sinred') throw sinRed(); return (data[c] || {})[id] ? { id, ...data[c][id] } : null; },
+    esperarSubida: () => simular === 'sinred' ? new Promise(() => {}) : Promise.resolve(),
     ahora: () => new Date(),
   };
+}
+
+// Filtros de listen en memoria (mismos que Firestore para ==, !=, <, <=, >, >=, in).
+function filtrar(l, filtros) {
+  const { donde = [], orden, limite } = filtros || {};
+  const ops = { '==': (a, b) => a === b, '!=': (a, b) => a !== b, '<': (a, b) => a < b, '<=': (a, b) => a <= b,
+    '>': (a, b) => a > b, '>=': (a, b) => a >= b, in: (a, b) => b.includes(a) };
+  let r = l.filter(d => donde.every(([k, op, v]) => ops[op](d[k], v)));
+  if (orden) { const [k, dir] = orden, s = dir === 'desc' ? -1 : 1; r = r.sort((a, b) => (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * s); }
+  return limite ? r.slice(0, limite) : r;
 }
 
 // Datos de ejemplo (ropa importada) para probar sin tocar la información real.
