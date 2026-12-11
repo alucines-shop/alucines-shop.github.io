@@ -18,7 +18,7 @@ export const TIPOS = {
   perfume: { n: 'Perfumes', u: 'Perfume', ico: 'package', tallas: ['30 ml', '50 ml', '100 ml', '200 ml'] },
 };
 const VIVAS = ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba'];
-const MAX_PIEZAS = 150;   // por guardada: cada pieza lleva su movimiento y un paquete aguanta 400
+const MAX_PIEZAS = 120;   // por guardada: pieza + movimiento = 2 operaciones; todo debe caber en UN paquete (400) para que sea todo o nada
 
 let ctx;   // { store, esAdmin, pintar, necesitaRed }
 const S = { productos: [], piezas: [] };
@@ -86,8 +86,9 @@ export function vista() {
       .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
     caja.replaceChildren(...l.map(mosaico));
     if (!l.length) caja.append(h('div', { class: 'vacio vacio--ancho' }, h('div', { class: 'vacio-ilustracion' }, icono('package-open')),
-      h('h3', null, activos.length ? 'No hay nada así' : 'Todavía no hay piezas'),
-      h('p', null, activos.length ? 'Prueba con otra palabra o quita el filtro.' : 'Toca “Agregar” para dar de alta tu primer producto con sus tallas.')));
+      h('h3', null, !activos.length ? 'Aún no hay piezas' : ver.seg === 'agot' && !agot.length ? 'Nada agotado' : 'No hay nada así'),
+      h('p', null, !activos.length ? 'Toca “Agregar” para dar de alta tu primer producto con sus tallas.'
+        : ver.seg === 'agot' && !agot.length ? 'Todos tus productos tienen piezas disponibles.' : 'Prueba con otra palabra o quita el filtro.')));
   }
   const seg = (k, txt, n) => h('button', { type: 'button', class: 'segmento', 'aria-pressed': String(ver.seg === k), onclick: () => { ver.seg = k; ctx.pintar(); } },
     txt, h('span', { class: 'cuenta' }, String(n)));
@@ -160,7 +161,10 @@ function quitarPieza(p, tallas) {
           if (!actual || actual.estado !== 'disponible') throw Object.assign(new Error('Esa pieza ya no está disponible.'), { code: 'cambio' });
           tx.escribir(m === 'error' ? { t: 'del', c: 'piezas', id: pz.id }
             : { t: 'update', c: 'piezas', id: pz.id, data: { estado: m, fechaSalida: ctx.store.ahora() } });
-          tx.escribir({ t: 'set', c: 'movimientos', id: null, data: { tipo: 'ajuste', cant: -1, piezaId: pz.id, productoId: p.id, talla: pz.talla, motivo: texto, dia: diaDe() } });
+          // El kardex no se cambia y la pieza puede dejar de existir: el movimiento guarda copia de sus datos.
+          tx.escribir({ t: 'set', c: 'movimientos', id: null, data: { tipo: 'ajuste', cant: -1, piezaId: pz.id, productoId: p.id, talla: pz.talla,
+            codigo: actual.codigo || '', costoCent: actual.costoCent || 0, motivo: texto, dia: diaDe() } });
+          tx.escribir({ t: 'set', c: 'bitacora', id: null, data: { accion: 'quitar_pieza', detalle: `${p.marca} ${p.modelo} · talla ${pz.talla} · ${texto}`.slice(0, 200), fecha: ctx.store.ahora() } });
         });
         hoja.cerrar(); avisar('Pieza quitada del inventario.');
       } catch (e) { console.warn(e); avisar(e.message || 'No se pudo quitar. Intenta otra vez.', true); btn.disabled = false; }
@@ -168,7 +172,8 @@ function quitarPieza(p, tallas) {
 }
 
 function aPapelera(p) {
-  const n = disponibles(p);
+  const n = disponibles(p), ocupadas = S.piezas.filter(x => x.productoId === p.id && x.estado !== 'disponible').length;
+  if (ocupadas) return alert(`No se puede: ${ocupadas === 1 ? 'tiene 1 pieza apartada o publicada' : `tiene ${ocupadas} piezas apartadas o publicadas`} en Mercado Libre o Amazon. Primero libéralas.`);
   if (!confirm(`¿Mandar ${p.marca} ${p.modelo} a la papelera?${n ? `\nSus ${n} piezas disponibles dejan de verse en el inventario.` : ''}\nSe puede recuperar desde Más → Papelera.`)) return;
   const cambiar = activo => ctx.store.commit([{ t: 'update', c: 'productos', id: p.id, data: { activo } }])
     .catch(e => { console.warn(e); avisar('No se pudo guardar el cambio. Intenta otra vez.', true); });
@@ -227,6 +232,7 @@ function formulario(p) {
   function pintarTallas() {
     gSug.replaceChildren(...(TIPOS[tipo]?.tallas || []).map(t => h('button', { type: 'button', class: 'talla' + (cant[t] ? ' talla--disp' : ''), onclick: () => sumar(t, 1) }, t)));
     gSug.hidden = !tipo;
+    iOtra.inputMode = ['tenis', 'pantalon'].includes(tipo) ? 'decimal' : 'text';
     lista.replaceChildren(...Object.keys(cant).sort((a, b) => ordenTalla(tipo, a, b)).map(t => h('div', { class: 'cantidad' },
       h('b', null, 'Talla ' + t),
       h('button', { type: 'button', class: 'btn-icono', 'aria-label': `Una menos de talla ${t}`, onclick: () => sumar(t, -1) }, icono('minus')),
@@ -266,7 +272,7 @@ function formulario(p) {
     ]);
     if (!ok) return;
     const { store } = ctx, dia = diaDe();
-    const datos = { tipo, marca: iMarca.value.trim(), modelo: iModelo.value.trim(), color: iColor.value.trim(), precioCent: precio, fotoMini: foto || null };
+    const datos = { tipo, marca: iMarca.value.trim(), modelo: iModelo.value.trim(), color: iColor.value.trim(), precioCent: precio, fotoMini: esFotoMini(foto) ? foto : null };
     const pid = p?.id || store.newId('productos');
     const ops = [nuevo ? { t: 'set', c: 'productos', id: pid, data: { ...datos, activo: true, dia } } : { t: 'update', c: 'productos', id: pid, data: datos }];
     for (const [t, k] of Object.entries(cant)) for (let i = 0; i < k; i++) {
