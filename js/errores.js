@@ -7,13 +7,15 @@ let n = 0, enviar = null;
 const ua = navigator.userAgent;
 const nav = ((/(Android|iPhone|iPad|Windows|Mac)/.exec(ua)?.[1] || 'otro') + ' ' +
   (/(Edg|Chrome|Firefox|Safari)\/(\d+)/.exec(ua)?.slice(1).join(' ') || '')).slice(0, 60);
-// Quita correos y números largos (teléfonos, montos) por si vinieran dentro del mensaje.
-const limpiar = s => String(s).replace(/\S+@\S+/g, '[correo]').replace(/\d[\d\s.,-]{5,}\d/g, '[número]');
+// Antes de cortar: fuera correos, números de 7+ cifras (teléfonos, montos) y lo que va después de ? o # en las direcciones.
+const limpiar = s => String(s ?? '').replace(/(https?:\/\/[^\s?#]*)[?#]\S*/g, '$1').replace(/([^\s?#]+\.js)[?#][^\s:]*/g, '$1')
+  .replace(/\S+@\S+/g, '[correo]').replace(/\d[\d\s.,-]{5,}\d/g, '[número]');
 
-export function reportar(msg, donde = '') {
-  const m = limpiar(msg).slice(0, 300), d = String(donde).slice(0, 200), k = m + d;
-  if (!enviar || n >= 5 || vistos.has(k)) return;
-  vistos.add(k); n++;
+// siempre: los conflictos se anotan aunque ya se hayan mandado 5 errores.
+export function reportar(msg, donde = '', siempre = false) {
+  const m = limpiar(msg).slice(0, 300), d = limpiar(donde).slice(0, 200), k = m + d;
+  if (!enviar || vistos.has(k) || (n >= 5 && !siempre)) return;
+  vistos.add(k); if (!siempre) n++;
   try { Promise.resolve(enviar({ v: VERSION, msg: m, donde: d, nav })).catch(() => {}); } catch {}
 }
 

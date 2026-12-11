@@ -23,6 +23,7 @@ body.arrancando #acceso { visibility: hidden; opacity: 0; }
 .nota a { color: var(--color-marca); }
 .tecnico { margin-top: var(--espacio-4); font-size: var(--texto-14); color: var(--color-texto-suave); }
 .tecnico summary { cursor: pointer; }
+.tecnico pre { margin-top: var(--espacio-2); white-space: pre-wrap; word-break: break-all; font-size: var(--texto-12); background: var(--color-superficie-2); padding: var(--espacio-2) var(--espacio-3); border-radius: var(--radio-chico); }
 .tecnico p { margin-top: var(--espacio-2); }
 .tecnico code { display: block; word-break: break-all; background: var(--color-superficie-2); padding: var(--espacio-2) var(--espacio-3);
   border-radius: var(--radio-chico); margin: var(--espacio-2) 0 var(--espacio-3); color: var(--color-marca); }

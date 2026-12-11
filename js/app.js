@@ -101,6 +101,7 @@ async function iniciar() {
   vigilarErrores(doc => miembro?.activo && store.commit([{ t: 'set', c: 'errores', id: null,
     data: { ...doc, pantalla: String(subvista || pestana).slice(0, 40), dia: diaDe(), fecha: store.ahora(), uid: yo.uid } }]));
   store.onAuth(alCambiarCuenta);
+  if (DEMO) window.alucinesPrueba = { store, P };   // solo modo prueba en la computadora: para probar pendientes desde la consola
   if ('serviceWorker' in navigator && !ES_LOCAL) navigator.serviceWorker.register('sw.js?v=' + VERSION, { scope: './' }).catch(() => {});
 }
 
@@ -203,7 +204,8 @@ async function salir() {
   if (limpio === 'pendientes') {
     const n = P.lista().length, que = n === 1 ? '1 movimiento sin subir' : `${n} movimientos sin subir`;
     if (!esAdmin()) return avisar(`Tienes ${que}. Conéctate a internet antes de salir.`, true);
-    if (!confirm(`Tienes ${que} a internet. Si sales ahora SE PIERDEN. ¿Salir de todos modos?`)) return;
+    const cuales = P.lista().slice(0, 10).map(p => '• ' + (p.texto || p.tipo)).join('\n');
+    if (!confirm(`Tienes ${que} a internet. Si sales ahora ${n === 1 ? 'SE PIERDE' : `SE PIERDEN estos ${n}`}:\n${cuales}\n\n¿Salir de todos modos?`)) return;
     limpio = await store.salir(true);
   }
   if (!limpio) alert('Saliste, pero la app sigue abierta en otra pestaña o ventana. Ciérrala para que no quede ninguna copia de los datos en este aparato.');
@@ -258,7 +260,8 @@ $('#red').addEventListener('click', () => abrir('pendientes'));
 addEventListener('online', () => { pintarRed(); if (miembro?.activo) P.revisarAlAbrir(store).catch(e => console.warn(e)); });
 addEventListener('offline', pintarRed);
 P.alCambiar(pintarRed);
-P.siHayConflicto(p => { avisar('Algo no se pudo subir. Toca el aviso rojo de arriba.', true); reportar('conflicto: ' + p.tipo, 'pendientes'); });
+P.siHayConflicto(p => { avisar('Algo no se pudo subir. Toca el aviso rojo de arriba.', true); reportar(`conflicto: ${p.tipo} ${p.clave}`, 'pendientes', true); });
+P.siFallaLaMemoria(() => avisar('No se pudo anotar en el celular lo que falta por subir. No salgas de la app y revisa el aviso de arriba.', true));
 // Lo que necesita internet (aprobar cuentas, cancelar, ajustar…) avisa en vez de quedarse esperando.
 const necesitaRed = () => !navigator.onLine && (avisar('Esto necesita internet. Conéctate y vuelve a intentar.', true), true);
 
@@ -380,10 +383,14 @@ const VISTAS = {
       const conf = p.estado === 'conflicto';
       return h('div', { class: 'fila' },
         icono(conf ? 'triangle-alert' : 'cloud-sync', { clase: conf ? 'texto-error' : 'texto-aviso' }),
-        h('div', { class: 'fila-texto' }, h('b', null, p.texto || p.tipo), h('span', null, conf ? `${p.motivo} · ${hora(p.desde)}` : `Guardado en el celular · ${hora(p.desde)}`)),
+        h('div', { class: 'fila-texto' }, h('b', null, p.texto || p.tipo), h('span', null, conf ? `${p.motivo} · ${hora(p.desde)}` : `Guardado en el celular · ${hora(p.desde)}`),
+          // shortcut: los datos se muestran tal cual (texto) para volver a capturarlos; T8 hará la pantalla de conflicto de ventas.
+          conf && p.ops?.length && h('details', { class: 'tecnico' }, h('summary', null, 'Datos para volver a capturarlo'),
+            h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('\n')).join('\n\n')))),
         h('div', { class: 'fila-acciones' },
           h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
-          conf && h('button', { type: 'button', class: 'btn btn--secundario btn--chico', onclick: () => P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
+          conf && p.clave !== 'danado' && h('button', { type: 'button', class: 'btn btn--secundario btn--chico',
+            onclick: () => confirm('¿Ya lo volviste a capturar o lo resolviste? Se quitará de esta lista.') && P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
     });
     return [
       h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'),

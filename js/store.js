@@ -97,6 +97,7 @@ async function firebaseStore(cfg) {
         { cache: s.metadata.fromCache, subiendo: s.metadata.hasPendingWrites }), onErr));
     },
     // ops: [{ t: 'set' | 'merge' | 'update' | 'del', c: colección, id (null = nuevo), data }]. Se guardan juntas (todas o ninguna).
+    // merge solo sobre documentos que ya existen (o resumenes): si crea, no lleva creadoPor y las reglas lo rechazan.
     // Les pone id a las que traen null ANTES de esperar (quien llama lo lee en ops[i].id). La promesa se cumple cuando el
     // servidor confirma: sin internet tarda hasta que vuelva, así que para no congelar la pantalla usar guardarConPendiente.
     async commit(ops) {
@@ -116,7 +117,7 @@ async function firebaseStore(cfg) {
     // Leer y escribir con la última versión del servidor (vender con internet). Sin internet avisa de inmediato.
     // fn recibe { get(c, id) → doc | null, escribir(op) } con las mismas ops que commit.
     async transaccion(fn) {
-      if (!navigator.onLine) throw sinRed();
+      if (!navigator.onLine) throw sinRed();   // solo una pista: abajo también se atrapa 'unavailable'
       const uid = quien().uid, ahora = F.serverTimestamp();
       return F.runTransaction(db, tx => fn({
         get: async (c, id) => { const s = await tx.get(ref(c, id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
@@ -127,7 +128,7 @@ async function firebaseStore(cfg) {
           else if (o.t === 'update') tx.update(r, firmar(o, uid, ahora));
           else tx.set(r, firmar(o, uid, ahora), { merge: o.t === 'merge' });
         },
-      }));
+      })).catch(e => { throw e?.code === 'unavailable' ? sinRed() : e; });
     },
     // Lee directo del servidor (no de la copia del celular). Sin internet falla.
     async getServidor(c, id) { const s = await F.getDocFromServer(ref(c, id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
