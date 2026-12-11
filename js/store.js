@@ -104,16 +104,16 @@ async function firebaseStore(cfg) {
     async commit(ops) {
       for (const o of ops) if (o.id == null) o.id = F.doc(F.collection(db, ...TIENDA, o.c)).id;
       const uid = quien().uid, ahora = F.serverTimestamp();
-      for (let i = 0; i < ops.length; i += 400) {   // shortcut: más de 400 operaciones ya no van en un solo paquete; ninguna pantalla manda tantas
-        const b = F.writeBatch(db);
-        for (const o of ops.slice(i, i + 400)) {
-          const r = ref(o.c, o.id);
-          if (o.t === 'del') b.delete(r);
-          else if (o.t === 'update') b.update(r, firmar(o, uid, ahora));
-          else b.set(r, firmar(o, uid, ahora), { merge: o.t === 'merge' });
-        }
-        await b.commit();
+      // Un solo paquete = todo o nada. Más de 400 no cabe: partirlo dejaría la mitad guardada si falla la otra.
+      if (ops.length > 400) throw new Error('Demasiados cambios juntos (más de 400). Hazlo en partes.');
+      const b = F.writeBatch(db);
+      for (const o of ops) {
+        const r = ref(o.c, o.id);
+        if (o.t === 'del') b.delete(r);
+        else if (o.t === 'update') b.update(r, firmar(o, uid, ahora));
+        else b.set(r, firmar(o, uid, ahora), { merge: o.t === 'merge' });
       }
+      await b.commit();
     },
     // Leer y escribir con la última versión del servidor (vender con internet). Sin internet avisa de inmediato.
     // fn recibe { get(c, id) → doc | null, escribir(op) } con las mismas ops que commit.

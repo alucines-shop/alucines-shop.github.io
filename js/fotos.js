@@ -2,6 +2,7 @@
 // para que quepa dentro del producto y abrir el inventario no gaste mucho (Firestore, plan gratis). Fondo blanco: las PNG transparentes no quedan negras.
 export async function fotoMini(file, lado = 400, max = 27000) {
   if (!file || !/^image\//.test(file.type)) throw Object.assign(new Error('Eso no es una foto.'), { code: 'no-foto' });
+  if (file.size > 15e6) throw Object.assign(new Error('La foto es demasiado grande (más de 15 MB). Prueba con otra.'), { code: 'muy-grande' });
   const img = await createImageBitmap(file);
   try {
     for (let l = lado; l >= 200; l -= 100) {   // si no cabe con buena calidad, se hace más chica

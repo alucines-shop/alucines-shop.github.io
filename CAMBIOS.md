@@ -2,6 +2,12 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.6.1 — 2026-12-11
+- Reglas: productos con su propia regla (campos, textos cortos, foto JPEG ≤70 000, papelera solo admin); piezas con estados válidos y dañada/perdida solo admin; movimientos con fecha del servidor y cantidad acotada.
+- Tallas con cualquier nombre sin romper la pantalla; precio y costo con tope de $999,999.99; fotos de más de 15 MB se rechazan.
+- Un paquete de más de 400 cambios se rechaza completo (nunca queda a medias).
+- Aviso de privacidad: fotos de productos y su copia en el celular.
+
 ## 0.6.0 — 2026-12-11 (T4 inventario)
 - Inventario en mosaicos: disponibles / agotados, buscador, filtros por tipo y tallas de colores.
 - Agregar producto con foto (se achica en el celular) y piezas por talla; funciona sin internet. Editar y agregar más piezas.

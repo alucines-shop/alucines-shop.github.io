@@ -18,6 +18,7 @@ export const TIPOS = {
   perfume: { n: 'Perfumes', u: 'Perfume', ico: 'spray-can', tallas: ['30 ml', '50 ml', '100 ml', '200 ml'] },
 };
 const VIVAS = ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba'];
+const MAX_CENT = 99999999;   // $999,999.99: más es un error de dedo
 const MAX_PIEZAS = 120;   // por guardada: pieza + movimiento = 2 operaciones; todo debe caber en UN paquete (400) para que sea todo o nada
 
 let ctx;   // { store, esAdmin, pintar, necesitaRed }
@@ -36,15 +37,17 @@ const ordenTalla = (tipo, a, b) => {
   const l = TIPOS[tipo]?.tallas || [], i = l.indexOf(a), j = l.indexOf(b);
   return (i < 0) - (j < 0) || i - j || a.localeCompare(b, 'es', { numeric: true });
 };
-// { talla: { disp, apart, publ, piezas[] } } de un producto
+// Map talla → { disp, apart, publ, piezas[] } de un producto. Map y no {}: una talla escrita como "constructor" no rompe nada.
 function tallasDe(p) {
-  const r = {};
+  const r = new Map();
   for (const x of S.piezas) if (x.productoId === p.id) {
-    const t = r[x.talla] = r[x.talla] || { disp: 0, apart: 0, publ: 0, piezas: [] };
+    const k = String(x.talla);
+    if (!r.has(k)) r.set(k, { disp: 0, apart: 0, publ: 0, piezas: [] });
+    const t = r.get(k);
     t.piezas.push(x);
     if (x.estado === 'disponible') t.disp++; else if (x.estado === 'apartada') t.apart++; else t.publ++;
   }
-  return Object.fromEntries(Object.entries(r).sort(([a], [b]) => ordenTalla(p.tipo, a, b)));
+  return new Map([...r].sort(([a], [b]) => ordenTalla(p.tipo, a, b)));
 }
 const disponibles = p => S.piezas.filter(x => x.productoId === p.id && x.estado === 'disponible').length;
 export const existencias = () => { const act = new Set(S.productos.filter(p => p.activo !== false).map(p => p.id));
@@ -52,7 +55,7 @@ export const existencias = () => { const act = new Set(S.productos.filter(p => p
 
 function chipsTallas(p, grandes) {
   const c = h('div', { class: 'tallas' + (grandes ? ' tallas--grandes' : '') });
-  for (const [t, n] of Object.entries(tallasDe(p))) {
+  for (const [t, n] of tallasDe(p)) {
     const [cl, que, k] = n.disp ? ['talla--disp', 'disponible', n.disp] : n.apart ? ['talla--apartada', 'apartada', n.apart] : ['talla--publicada', 'en Mercado Libre o Amazon', n.publ];
     c.append(h('span', { class: 'talla ' + cl, title: `Talla ${t}: ${k} ${que}` }, k > 1 ? `${t} ×${k}` : t));
   }
@@ -82,7 +85,7 @@ export function vista() {
     const q = sinAcentos(ver.q).trim();
     const l = (ver.seg === 'disp' ? disp : agot)
       .filter(p => !ver.tipo || p.tipo === ver.tipo)
-      .filter(p => !q || sinAcentos([p.marca, p.modelo, p.color, TIPOS[p.tipo]?.n, ...Object.keys(tallasDe(p))].join(' ')).includes(q))
+      .filter(p => !q || sinAcentos([p.marca, p.modelo, p.color, TIPOS[p.tipo]?.n, ...tallasDe(p).keys()].join(' ')).includes(q))
       .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
     caja.replaceChildren(...l.map(mosaico));
     if (!l.length) caja.append(h('div', { class: 'vacio vacio--ancho' }, h('div', { class: 'vacio-ilustracion' }, icono('package-open')),
@@ -111,7 +114,7 @@ export function vista() {
 
 // ===== Hoja de un producto =====
 function abrirProducto(p) {
-  const tallas = tallasDe(p), piezas = Object.values(tallas).flatMap(t => t.piezas);
+  const tallas = tallasDe(p), piezas = [...tallas.values()].flatMap(t => t.piezas);
   const admin = ctx.esAdmin();
   const conCosto = piezas.filter(x => x.costoCent > 0);
   const costo = conCosto.length ? Math.round(conCosto.reduce((a, x) => a + x.costoCent, 0) / conCosto.length) : null;
@@ -139,7 +142,7 @@ function abrirProducto(p) {
 // Admin, con internet: quitar UNA pieza disponible de una talla. Se revisa en el servidor que siga disponible.
 function quitarPieza(p, tallas) {
   const id = 'q-' + Math.random().toString(36).slice(2, 8);
-  const talla = h('select', { id: id + '-t' }, Object.entries(tallas).filter(([, n]) => n.disp).map(([t, n]) => h('option', { value: t }, `${t} (${n.disp} disponible${n.disp > 1 ? 's' : ''})`)));
+  const talla = h('select', { id: id + '-t' }, [...tallas].filter(([, n]) => n.disp).map(([t, n]) => h('option', { value: t }, `${t} (${n.disp} disponible${n.disp > 1 ? 's' : ''})`)));
   const motivo = h('select', { id: id + '-m' },
     h('option', { value: 'error' }, 'Me equivoqué al capturarla (se borra)'),
     h('option', { value: 'danada' }, 'Está dañada'),
@@ -150,7 +153,7 @@ function quitarPieza(p, tallas) {
     h('button', { type: 'button', class: 'btn btn--peligro btn--bloque boton-espacio', onclick: async ev => {
       const btn = ev.currentTarget;
       if (ctx.necesitaRed()) return;
-      const pz = tallas[talla.value]?.piezas.find(x => x.estado === 'disponible');
+      const pz = tallas.get(talla.value)?.piezas.find(x => x.estado === 'disponible');
       if (!pz) return;
       const m = motivo.value, texto = motivo.selectedOptions[0].textContent;
       if (!confirm(`¿Quitar 1 pieza talla ${pz.talla} de ${p.marca} ${p.modelo}?\nMotivo: ${texto}`)) return;
@@ -197,8 +200,8 @@ export function papelera() {
 // ===== Agregar / editar =====
 function formulario(p) {
   const nuevo = !p, admin = ctx.esAdmin();
-  let tipo = p?.tipo || '', foto = p?.fotoMini || null;
-  const cant = {};   // talla → cuántas piezas nuevas
+  let tipo = p?.tipo || '', foto = esFotoMini(p?.fotoMini) ? p.fotoMini : null;
+  const cant = Object.create(null);   // talla → cuántas piezas nuevas (sin prototipo: "constructor" es una talla más)
   const campo = (id, txt, input, ayuda) => h('div', { class: 'campo' }, h('label', { for: id }, txt), input, ayuda && h('span', { class: 'ayuda' }, ayuda));
   const marcas = [...new Set(S.productos.map(x => x.marca).filter(Boolean))].sort();
   const iMarca = h('input', { id: 'p-marca', maxlength: 40, autocomplete: 'off', list: 'p-marcas', value: p?.marca || '' });
@@ -261,14 +264,15 @@ function formulario(p) {
   pintarTipos(); pintarFoto(); pintarTallas();
 
   function guardar() {
-    const precio = aCent(iPrecio.value), costo = iCosto.value.trim() ? aCent(iCosto.value) : 0, n = total();
+    const tope = c => c != null && c <= MAX_CENT ? c : null;   // centavos con tope; null = mal escrito o demasiado grande
+    const precio = tope(aCent(iPrecio.value)), costo = iCosto.value.trim() ? tope(aCent(iCosto.value)) : 0, n = total();
     const ok = revisarCampos(form, [
       [gTipo, tipo ? '' : 'Elige el tipo.'],
       [iMarca, iMarca.value.trim() ? '' : 'Escribe la marca.'],
       [iModelo, iModelo.value.trim() ? '' : 'Escribe el modelo o una descripción corta.'],
-      [iPrecio, !iPrecio.value.trim() ? 'Escribe el precio.' : !precio ? 'Revisa el precio: solo números, por ejemplo 1690 o 1690.50.' : ''],
+      [iPrecio, !iPrecio.value.trim() ? 'Escribe el precio.' : !precio ? 'Revisa el precio: solo números (hasta $999,999.99), por ejemplo 1690 o 1690.50.' : ''],
       [iOtra, nuevo && !n ? 'Agrega al menos una pieza: toca su talla.' : n > MAX_PIEZAS ? `Máximo ${MAX_PIEZAS} piezas por vez.` : ''],
-      ...(admin ? [[iCosto, costo == null ? 'Revisa el costo: solo números.' : '']] : []),
+      ...(admin ? [[iCosto, costo == null ? 'Revisa el costo: solo números, hasta $999,999.99.' : '']] : []),
     ]);
     if (!ok) return;
     const { store } = ctx, dia = diaDe();
