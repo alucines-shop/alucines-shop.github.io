@@ -143,7 +143,7 @@ async function esperarAprobacion(m, err) {
   const pend = P.lista();
   $('#w-pendientes').hidden = !pend.length;
   $('#w-pendientes').replaceChildren(icono('triangle-alert'), h('div', null,
-    h('b', null, `Quedó ${pend.length === 1 ? '1 movimiento' : pend.length + ' movimientos'} sin subir en este celular`),
+    h('b', null, pend.length === 1 ? 'Quedó 1 movimiento sin subir en este celular' : `Quedaron ${pend.length} movimientos sin subir en este celular`),
     h('p', null, 'Con esta cuenta ya no se pueden subir. Avísale a la administradora antes de salir:'),
     h('ul', { class: 'lista-simple' }, pend.slice(0, 10).map(p => h('li', null, p.texto || p.tipo)))));
   mostrarAcceso('p-espera');
