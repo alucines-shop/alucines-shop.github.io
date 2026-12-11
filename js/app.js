@@ -389,12 +389,12 @@ const VISTAS = {
             h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('\n')).join('\n\n')))),
         h('div', { class: 'fila-acciones' },
           h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
-          conf && p.clave !== 'danado' && h('button', { type: 'button', class: 'btn btn--secundario btn--chico',
-            onclick: () => confirm('¿Ya lo volviste a capturar o lo resolviste? Se quitará de esta lista.') && P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
+          conf && p.clave !== 'danado' && h('button', { type: 'button', class: 'btn btn--secundario',
+            onclick: () => confirm('¿Quitar este aviso? Hazlo solo si ya lo corregiste.') && P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
     });
     return [
       h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'),
-      !navigator.onLine && h('div', { class: 'aviso aviso--aviso' }, icono('wifi-off'),
+      !navigator.onLine && h('div', { class: 'aviso aviso--aviso aviso-red' }, icono('wifi-off'),
         h('p', null, 'Sin conexión. Puedes seguir trabajando: lo que guardes se sube solo cuando vuelva el internet. No salgas de la app hasta entonces.')),
       filas.length ? h('section', { class: 'tarjeta' }, filas)
         : h('div', { class: 'vacio' }, h('div', { class: 'vacio-ilustracion' }, icono('cloud-check')), h('h3', null, 'Todo está subido'), h('p', null, 'No hay nada esperando internet.')),
