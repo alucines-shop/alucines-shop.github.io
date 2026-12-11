@@ -139,6 +139,13 @@ async function esperarAprobacion(m, err) {
   // Diagnóstico para la administradora (sin datos de nadie más): qué contestó Firebase al buscar el registro.
   $('#w-estado').textContent = err ? `Error al revisar el acceso: ${err.code || err.message || 'desconocido'}`
     : m ? 'Registro encontrado, sin acceso activo.' : 'Firebase no encuentra un registro de miembro con este código.';
+  // Lo que dejó sin subir antes de perder el acceso: ya no se puede subir con esta cuenta. Se muestra para que lo avise.
+  const pend = P.lista();
+  $('#w-pendientes').hidden = !pend.length;
+  $('#w-pendientes').replaceChildren(icono('triangle-alert'), h('div', null,
+    h('b', null, `Quedó ${pend.length === 1 ? '1 movimiento' : pend.length + ' movimientos'} sin subir en este celular`),
+    h('p', null, 'Con esta cuenta ya no se pueden subir. Avísale a la administradora antes de salir:'),
+    h('ul', { class: 'lista-simple' }, pend.slice(0, 10).map(p => h('li', null, p.texto || p.tipo)))));
   mostrarAcceso('p-espera');
   if (m || err) return;   // rechazada o sin acceso: no vuelve a pedir sola
   try {
@@ -203,7 +210,8 @@ async function salir() {
   let limpio = await store.salir();
   if (limpio === 'pendientes') {
     const n = P.lista().length, que = n === 1 ? '1 movimiento sin subir' : `${n} movimientos sin subir`;
-    if (!esAdmin()) return avisar(`Tienes ${que}. Conéctate a internet antes de salir.`, true);
+    // Con acceso y sin ser admin: hay que esperar a tener internet. Sin acceso ya no se pueden subir: puede salir avisando.
+    if (miembro?.activo && !esAdmin()) return avisar(`Tienes ${que}. Conéctate a internet antes de salir.`, true);
     const cuales = P.lista().slice(0, 10).map(p => '• ' + (p.texto || p.tipo)).join('\n');
     if (!confirm(`Tienes ${que} a internet. Si sales ahora ${n === 1 ? 'SE PIERDE' : `SE PIERDEN estos ${n}`}:\n${cuales}\n\n¿Salir de todos modos?`)) return;
     limpio = await store.salir(true);

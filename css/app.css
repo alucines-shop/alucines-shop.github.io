@@ -46,6 +46,8 @@ button.chip { font-family: inherit; cursor: pointer; }   /* aviso de conexión d
 #red { position: relative; }
 #red::after { content: ''; position: absolute; inset: -8px 0; }   /* 44 px tocables sin cambiar cómo se ve */
 .aviso-red { margin-bottom: var(--espacio-3); }
+.lista-simple { margin: var(--espacio-2) 0 0; padding-left: 1.2em; list-style: disc; }
+#w-pendientes { margin-top: var(--espacio-4); text-align: left; }
 @media (max-width: 400px) { .solo-ancho { display: none; } }
 .volver { margin: 0 0 var(--espacio-4) calc(var(--espacio-3) * -1); }
 .salir { margin-top: var(--espacio-8); text-align: center; }

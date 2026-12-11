@@ -2,6 +2,11 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.5.1 — 2026-12-11
+- Si a una cuenta le quitan el acceso y dejó algo sin subir, la pantalla de espera lo muestra y deja salir avisando que se pierde.
+- Aviso de privacidad: registro de errores y copia en el celular.
+- Reglas: `errores` con fecha del servidor y tamaños en todos sus campos.
+
 ## 0.5.0 — 2026-12-11
 - Sin internet la app no se congela: lo guardado queda en una lista propia (`js/pendientes.js`) hasta que el servidor lo confirma.
 - Aviso arriba: "Sin conexión · N pendientes" (ámbar) o "Conflicto" (rojo) → pantalla "Sin subir".
