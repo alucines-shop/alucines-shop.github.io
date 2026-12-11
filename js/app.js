@@ -378,6 +378,7 @@ const VISTAS = {
   },
   pendientes() {
     const l = P.lista().sort((a, b) => (b.estado === 'conflicto') - (a.estado === 'conflicto') || a.desde - b.desde);
+    const enPesos = (k, v) => k.endsWith('Cent') && typeof v === 'number' ? pesos(v) : v;   // 89900 → $899.00 para recapturar bien
     const hora = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     const filas = l.map(p => {
       const conf = p.estado === 'conflicto';
@@ -386,7 +387,7 @@ const VISTAS = {
         h('div', { class: 'fila-texto' }, h('b', null, p.texto || p.tipo), h('span', null, conf ? `${p.motivo} · ${hora(p.desde)}` : `Guardado en el celular · ${hora(p.desde)}`),
           // shortcut: los datos se muestran tal cual (texto) para volver a capturarlos; T8 hará la pantalla de conflicto de ventas.
           conf && p.ops?.length && h('details', { class: 'tecnico' }, h('summary', null, 'Datos para volver a capturarlo'),
-            h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('\n')).join('\n\n')))),
+            h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k.replace(/Cent$/, '')}: ${typeof v === 'object' ? JSON.stringify(v, enPesos) : enPesos(k, v)}`).join('\n')).join('\n\n')))),
         h('div', { class: 'fila-acciones' },
           h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
           conf && p.clave !== 'danado' && h('button', { type: 'button', class: 'btn btn--secundario',
