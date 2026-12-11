@@ -50,22 +50,103 @@ service cloud.firestore {
     // Bitácora: solo se agrega; nadie la cambia ni la borra.
     match /tiendas/alucines/bitacora/{id} {
       allow read: if admin();
-      allow create: if miembro() && d().creadoPor == request.auth.uid;
+      allow create: if miembro() && d().creadoPor == request.auth.uid && d().fecha == request.time;
       allow update, delete: if false;
     }
 
+    function cent(x) { return x is int && x >= 0; }
+    function centSiHay(k) { return !(k in d()) || cent(d()[k]); }
+    function montosOk() { return centSiHay('precioCent') && centSiHay('costoCent') && centSiHay('montoCent') && centSiHay('totalCent')
+      && centSiHay('debeCent') && centSiHay('aFavorCent') && centSiHay('pagadoCent'); }
+    function cambia(c) { return d().diff(resource.data).affectedKeys().hasOnly(c); }
+    function DOC(c, id) { return /databases/$(database)/documents/tiendas/alucines/$(c)/$(id); }
+
     match /tiendas/alucines/{col}/{id} {
-      allow read: if miembro() && col in ['ajustes', 'productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
-        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos'];
-      allow create: if miembro() && col in ['productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
-        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos']
-        && firmaAlCrear() && textosCortos();
-      allow update: if miembro() && col in ['productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
-        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos']
-        && firmaAlCambiar() && textosCortos();
-      // Borrar de verdad solo admin (la app usa "papelera": borrado: true).
-      allow delete: if admin() && col in ['productos', 'piezas', 'compras', 'clientes', 'ventas', 'abonos',
-        'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_ventas', 'mkt_depositos'];
+      allow read: if miembro() && (col == 'ajustes' || col in ['productos', 'compras', 'clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos']);
+      allow create: if miembro() && col in ['productos', 'compras', 'clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'] && firmaAlCrear() && textosCortos() && montosOk();
+      allow update: if miembro() && col in ['productos', 'compras', 'clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'] && firmaAlCambiar() && textosCortos() && montosOk();
+      allow delete: if admin() && col in ['productos', 'clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'];
+    }
+
+    match /tiendas/alucines/ventas/{folio} {
+      allow read: if miembro();
+      allow create: if miembro() && firmaAlCrear() && textosCortos()
+        && folio.matches('^[A-Z]-[0-9]{6}$') && d().serie == folio.split('-')[0] && d().numero == int(folio.split('-')[1])
+        && get(DOC('cajas', d().serie)).data.ultimo == d().numero - 1
+        && getAfter(DOC('cajas', d().serie)).data.ultimo == d().numero
+        && cent(d().totalCent) && cent(d().costoCent) && cent(d().descuentoCent) && cent(d().subtotalCent)
+        && d().estado in ['pagada', 'credito', 'anulada'] && d().cancelacion == null;
+      allow update: if admin() && firmaAlCambiar() && cambia(['estado', 'cancelacion', 'actualizado', 'actualizadoPor'])
+        && resource.data.estado in ['pagada', 'credito'] && d().estado == 'cancelada'
+        && d().cancelacion.uid == request.auth.uid && d().cancelacion.motivo is string && d().cancelacion.motivo.size() >= 3;
+      allow delete: if false;
+    }
+    match /tiendas/alucines/cajas/{serie} {
+      allow read: if miembro();
+      allow create: if admin() && serie.matches('^[A-Z]$') && d().serie == serie && d().ultimo == 0;
+      allow update: if miembro() && (resource.data.uid == request.auth.uid || admin())
+        && cambia(['ultimo', 'turnoId', 'uid', 'dispositivo', 'nombre', 'actualizado', 'actualizadoPor'])
+        && d().ultimo is int && d().ultimo >= resource.data.ultimo && d().ultimo <= resource.data.ultimo + 50
+        && (admin() || (d().uid == resource.data.uid && d().dispositivo == resource.data.dispositivo));
+      allow delete: if false;
+    }
+    match /tiendas/alucines/piezas/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && firmaAlCrear() && textosCortos() && cent(d().costoCent) && d().estado != 'vendida';
+      allow update: if miembro() && firmaAlCambiar() && textosCortos()
+        && (d().costoCent == resource.data.costoCent || admin())
+        && ( (d().estado == 'vendida' && resource.data.estado in ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba']
+              && d().ventaCol in ['ventas', 'mkt_ventas']
+              && !exists(DOC(d().ventaCol, d().ventaId)) && existsAfter(DOC(d().ventaCol, d().ventaId)))
+          || (resource.data.estado == 'vendida' && admin())
+          || (resource.data.estado != 'vendida' && d().estado != 'vendida') );
+      allow delete: if admin() && resource.data.estado != 'vendida';
+    }
+    match /tiendas/alucines/abonos/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && firmaAlCrear() && textosCortos() && d().montoCent is int && d().montoCent > 0 && d().estado == 'ok'
+        && (d().tipo != 'reembolso' || admin());
+      allow update: if admin() && firmaAlCambiar() && cambia(['estado', 'cancelacion', 'actualizado', 'actualizadoPor'])
+        && resource.data.estado == 'ok' && d().estado == 'cancelado' && d().cancelacion.motivo.size() >= 3;
+      allow delete: if false;
+    }
+    match /tiendas/alucines/mkt_ventas/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && firmaAlCrear() && id.matches('^(ml|az)-[A-Za-z0-9-]{4,40}$') && cent(d().precioCent);
+      allow update: if miembro() && firmaAlCambiar()
+        && cambia(['estado', 'depositoId', 'fechaEntrega', 'fechaLiberado', 'devolucion', 'revisar', 'notas', 'actualizado', 'actualizadoPor']);
+      allow delete: if false;
+    }
+    match /tiendas/alucines/movimientos/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && d().creadoPor == request.auth.uid && d().cant is int
+        && d().tipo in ['entrada_compra', 'venta', 'cancelacion', 'devolucion', 'ajuste', 'merma', 'apartado', 'liberar_apartado', 'publicar', 'despublicar', 'ajuste_costo']
+        && (!(d().tipo in ['ajuste', 'ajuste_costo', 'cancelacion']) || admin());
+      allow update, delete: if false;
+    }
+    match /tiendas/alucines/turnos/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && firmaAlCrear() && d().uid == request.auth.uid && d().estado == 'abierto' && cent(d().fondoCent);
+      allow update: if miembro() && firmaAlCambiar() && resource.data.estado == 'abierto' && (resource.data.uid == request.auth.uid || admin())
+        && d().uid == resource.data.uid;
+      allow delete: if false;
+    }
+    match /tiendas/alucines/efectivo/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && firmaAlCrear() && d().tipo in ['entrada', 'salida'] && d().montoCent is int && d().montoCent > 0
+        && d().motivo is string && d().motivo.size() >= 3;
+      allow update, delete: if false;
+    }
+    match /tiendas/alucines/resumenes/{id} {
+      allow read: if miembro();
+      allow create, update: if miembro() && id.matches('^(d-[0-9]{4}-[0-9]{2}-[0-9]{2}|m-[0-9]{4}-[0-9]{2})$');
+      allow delete: if false;
+    }
+    match /tiendas/alucines/errores/{id} {
+      allow read: if admin();
+      allow create: if miembro() && d().keys().hasOnly(['v', 'msg', 'donde', 'nav', 'pantalla', 'dia', 'fecha', 'uid'])
+        && d().uid == request.auth.uid && d().msg is string && d().msg.size() <= 300 && d().donde.size() <= 200 && d().nav.size() <= 60;
+      allow update, delete: if false;
     }
     match /tiendas/alucines/ajustes/{id} {
       allow create, update: if admin() && id == 'general';
