@@ -110,3 +110,8 @@ body.pagina { padding: var(--espacio-6) var(--espacio-4); display: flex; justify
 .toast-accion { margin-left: auto; color: inherit; text-decoration: underline; min-height: 44px; padding-inline: var(--espacio-2); }
 .foto-campo .btn { white-space: normal; text-align: center; }
 .mosaico .mosaico-dato { margin-top: auto; }
+
+/* ===== Caja (T7) ===== */
+.datos--caja { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--espacio-3) 0 var(--espacio-4); }
+.datos--caja div { padding: var(--espacio-3) var(--espacio-2); }
+.datos--caja dd { font-size: clamp(.75rem, 3.6vw, var(--texto-16)); overflow-wrap: anywhere; }

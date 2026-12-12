@@ -11,6 +11,7 @@ import * as P from './pendientes.js';
 import { vigilarErrores, reportar } from './errores.js';
 import { $, $$, h, avisar, revisarCampos, hoja } from './ui.js';
 import * as Inv from './inventario.js';
+import * as Caja from './caja.js';
 
 // Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
 if (window.top !== window.self) { document.body.hidden = true; throw new Error('La app no se abre dentro de otra página.'); }
@@ -190,6 +191,7 @@ function entrarApp() {
       store.listen('miembros', null, l => { S.miembros = l; pintar(); }, e => console.warn(e));
     }
     Inv.escuchar({ store, esAdmin, pintar, necesitaRed });
+    Caja.escuchar({ store, esAdmin, pintar, necesitaRed });
     if (navigator.onLine) P.revisarAlAbrir(store).catch(e => console.warn(e));
   }
   ir(pestana);
@@ -204,7 +206,7 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera' };
+const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -288,6 +290,7 @@ const VISTAS = {
     if (!esAdmin()) return pronto('lock', 'Solo un administrador puede ver la papelera.');
     return [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Inv.papelera()];
   },
+  caja: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Caja.vista()],
   vender: () => pronto('shopping-cart', 'Aquí vas a cobrar: buscas la pieza, eliges la talla, aplicas el descuento y registras el pago o el abono.'),
   clientas: () => pronto('users', 'Aquí verás a tus clientas: a la izquierda las que te deben y a la derecha las que están al corriente.'),
   mas() {
@@ -295,6 +298,7 @@ const VISTAS = {
     const n = S.solicitudes.length;
     return [
       h('div', { class: 'mosaicos' },
+        menu('calculator', 'Caja', Caja.resumenMenu(), () => abrir('caja')),
         m('plane-landing', 'Compras EE. UU.', 'Costo real por pieza'),
         m('truck', 'Envíos', 'Por empacar y enviados'),
         m('wallet', 'Gastos', 'Renta, empaque, publicidad'),

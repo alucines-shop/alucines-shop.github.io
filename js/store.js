@@ -89,13 +89,17 @@ async function firebaseStore(cfg) {
     newId: c => F.doc(F.collection(db, ...TIENDA, c)).id,
     uid: () => quien()?.uid || null,
     // filtros: { donde: [[campo, op, valor]…], orden: [campo, 'desc'], limite: n } o null. Nunca colecciones enormes enteras.
+    // conEstado: avisa también cuando solo cambia cache/subiendo (por ejemplo, al confirmar el servidor).
+    // Devuelve la función para dejar de escuchar esa lista.
     // cb(lista, { cache: datos guardados en el celular, subiendo: hay cambios sin confirmar }).
     listen(c, filtros, cb, onErr) {
-      const { donde = [], orden, limite } = filtros || {};
+      const { donde = [], orden, limite, conEstado = false } = filtros || {};
       const q = F.query(F.collection(db, ...TIENDA, c), ...donde.map(w => F.where(...w)),
         ...(orden ? [F.orderBy(...orden)] : []), ...(limite ? [F.limit(limite)] : []));
-      datos.push(F.onSnapshot(q, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })),
-        { cache: s.metadata.fromCache, subiendo: s.metadata.hasPendingWrites }), onErr));
+      const dejar = F.onSnapshot(q, { includeMetadataChanges: conEstado }, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })),
+        { cache: s.metadata.fromCache, subiendo: s.metadata.hasPendingWrites }), onErr);
+      datos.push(dejar);
+      return dejar;
     },
     // ops: [{ t: 'set' | 'merge' | 'update' | 'del', c: colección, id (null = nuevo), data }]. Se guardan juntas (todas o ninguna).
     // merge solo sobre documentos que ya existen (o resumenes): si crea, no lleva creadoPor y las reglas lo rechazan.
@@ -180,8 +184,10 @@ function demoStore(como, simular) {
     uid: () => usuario?.uid || null,
     listen(c, filtros, cb) {
       const f = l => filtrar(l, filtros);
-      (subs[c] = subs[c] || []).push(l => cb(f(l), { cache: simular === 'sinred', subiendo: false }));
-      setTimeout(() => cb(f(lista(c)), { cache: simular === 'sinred', subiendo: false }), 30);
+      const oir = l => cb(f(l), { cache: simular === 'sinred', subiendo: false });
+      (subs[c] = subs[c] || []).push(oir);
+      setTimeout(() => oir(lista(c)), 30);
+      return () => { subs[c] = (subs[c] || []).filter(x => x !== oir); };
     },
     commit(ops) {
       for (const o of ops) if (o.id == null) o.id = 'd' + Date.now().toString(36) + (n++);

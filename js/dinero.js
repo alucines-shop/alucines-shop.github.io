@@ -24,3 +24,10 @@ export function repartir(totalCent, bases) {
     .slice(0, falta).forEach(([, i]) => res[i]++);
   return res;
 }
+
+// Efectivo que debe haber en la caja: fondo + entradas − salidas. movs: [{ tipo: 'entrada' | 'salida', montoCent }]
+export function corteCaja(fondoCent, movs) {
+  const suma = t => movs.filter(m => m.tipo === t).reduce((a, m) => a + m.montoCent, 0);
+  const entradasCent = suma('entrada'), salidasCent = suma('salida');
+  return { entradasCent, salidasCent, esperadoCent: fondoCent + entradasCent - salidasCent };
+}

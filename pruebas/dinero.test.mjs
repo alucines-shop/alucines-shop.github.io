@@ -1,6 +1,6 @@
 // Prueba rápida de dinero.js y fechas.js: node pruebas/dinero.test.mjs
 import assert from 'node:assert/strict';
-import { aCent, pesos, usdAMxn, repartir } from '../js/dinero.js';
+import { aCent, pesos, usdAMxn, repartir, corteCaja } from '../js/dinero.js';
 import { diaDe, mesDe } from '../js/fechas.js';
 
 assert.equal(aCent('1,234.5'), 123450);
@@ -17,4 +17,6 @@ for (const [t, b] of [[1856, [8000, 12000, 2500]], [6000, [2, 4, 0.5]], [1, [3, 
 assert.match(pesos(123450), /^\$1,234\.50$/);
 assert.equal(diaDe(new Date('2026-12-11T05:30:00Z')), '2026-12-10');   // 23:30 en México sigue siendo el día 10
 assert.equal(mesDe(new Date('2026-12-11T05:30:00Z')), '2026-12');
+assert.deepEqual(corteCaja(50000, [{ tipo: 'entrada', montoCent: 10000 }, { tipo: 'salida', montoCent: 2550 }]), { entradasCent: 10000, salidasCent: 2550, esperadoCent: 57450 });
+assert.equal(corteCaja(0, []).esperadoCent, 0);
 console.log('dinero y fechas: todo bien');

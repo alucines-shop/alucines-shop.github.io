@@ -2,6 +2,12 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.7.0 — 2026-12-11 (T7 caja)
+- Más → Caja: cada celular es una caja con su letra; abrir con fondo, entradas y salidas de efectivo con motivo, y corte con lo contado.
+- El corte necesita internet y ya no se puede cambiar; abrir caja y registrar entradas o salidas funciona sin internet.
+- Admin: asignar la caja a un celular y pasarla a otro (queda en la bitácora).
+- Reglas: un turno abierto por caja, efectivo solo en turnos abiertos y corte que cuadra con su diferencia.
+
 ## 0.6.2 — 2026-12-11 (T3 proyecto de pruebas)
 - En la computadora local la app usa el Firebase `alucines-pruebas`; el sitio publicado sigue usando solo `alucines-shop`.
 

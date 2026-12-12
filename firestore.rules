@@ -106,11 +106,20 @@ service cloud.firestore {
         && d().cancelacion.uid == request.auth.uid && d().cancelacion.motivo is string && d().cancelacion.motivo.size() >= 3;
       allow delete: if false;
     }
+    function cajaTextos() { return d().nombre is string && d().nombre.size() <= 40 && d().dispositivo is string && d().dispositivo.size() <= 40; }
     match /tiendas/alucines/cajas/{serie} {
       allow read: if miembro();
-      allow create: if admin() && serie.matches('^[A-Z]$') && d().serie == serie && d().ultimo == 0;
+      allow create: if admin() && serie.matches('^[A-Z]$') && d().serie == serie && d().ultimo == 0 && firmaAlCrear()
+        && d().keys().hasOnly(['serie', 'nombre', 'ultimo', 'uid', 'dispositivo', 'turnoId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().uid == request.auth.uid && d().turnoId == null && cajaTextos();
       allow update: if miembro() && (resource.data.uid == request.auth.uid || admin())
         && cambia(['ultimo', 'turnoId', 'uid', 'dispositivo', 'nombre', 'actualizado', 'actualizadoPor'])
+        && cajaTextos() && d().actualizadoPor == request.auth.uid
+        // turnoId solo cambia junto con su turno: se abre uno si no había, o se quita al cerrarlo.
+        && (igual('turnoId')
+            || (resource.data.get('turnoId', null) == null && d().turnoId is string
+                && getAfter(DOC('turnos', d().turnoId)).data.estado == 'abierto' && getAfter(DOC('turnos', d().turnoId)).data.cajaId == serie)
+            || (d().turnoId == null && getAfter(DOC('turnos', resource.data.turnoId)).data.estado == 'cerrado'))
         && d().ultimo is int && d().ultimo >= resource.data.ultimo && d().ultimo <= resource.data.ultimo + 50
         && (admin() || (d().uid == resource.data.uid && d().dispositivo == resource.data.dispositivo));
       allow delete: if false;
@@ -160,17 +169,36 @@ service cloud.firestore {
         && txt('motivo', 200) && txt('talla', 12) && txt('codigo', 20);
       allow update, delete: if false;
     }
+    // Turnos (T7): uno abierto por caja, lo abre quien tiene la caja (o admin); el único cambio es el corte, y después no se toca.
     match /tiendas/alucines/turnos/{id} {
       allow read: if miembro();
-      allow create: if miembro() && firmaAlCrear() && d().uid == request.auth.uid && d().estado == 'abierto' && cent(d().fondoCent);
-      allow update: if miembro() && firmaAlCambiar() && resource.data.estado == 'abierto' && (resource.data.uid == request.auth.uid || admin())
-        && d().uid == resource.data.uid;
+      allow create: if miembro() && firmaAlCrear() && d().uid == request.auth.uid && d().estado == 'abierto' && d().cierre == null
+        && d().keys().hasOnly(['cajaId', 'uid', 'dia', 'abiertoEl', 'fondoCent', 'estado', 'cierre', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && cent(d().fondoCent) && d().fondoCent <= 99999999 && d().abiertoEl == request.time && txt('dia', 10) && txt('opId', 40)
+        && d().cajaId is string && (get(DOC('cajas', d().cajaId)).data.uid == request.auth.uid || admin())
+        && get(DOC('cajas', d().cajaId)).data.get('turnoId', null) == null
+        && getAfter(DOC('cajas', d().cajaId)).data.turnoId == id;
+      allow update: if miembro() && firmaAlCambiar() && resource.data.estado == 'abierto' && d().estado == 'cerrado'
+        && (resource.data.uid == request.auth.uid || admin())
+        && cambia(['estado', 'cierre', 'actualizado', 'actualizadoPor']) && cierreOk(d().cierre)
+        && getAfter(DOC('cajas', resource.data.cajaId)).data.turnoId == null;
       allow delete: if false;
+    }
+    function cierreOk(c) {
+      return c.keys().hasOnly(['contadoCent', 'esperadoCent', 'entradasCent', 'salidasCent', 'diferenciaCent', 'nota', 'uid', 'fecha'])
+        && cent(c.contadoCent) && c.contadoCent <= 99999999 && cent(c.entradasCent) && cent(c.salidasCent)
+        && c.esperadoCent == resource.data.fondoCent + c.entradasCent - c.salidasCent
+        && c.diferenciaCent == c.contadoCent - c.esperadoCent
+        && c.nota is string && c.nota.size() <= 200 && c.uid == request.auth.uid && c.fecha == request.time;
     }
     match /tiendas/alucines/efectivo/{id} {
       allow read: if miembro();
-      allow create: if miembro() && firmaAlCrear() && d().tipo in ['entrada', 'salida'] && d().montoCent is int && d().montoCent > 0
-        && d().motivo is string && d().motivo.size() >= 3;
+      allow create: if miembro() && firmaAlCrear() && d().creado == request.time
+        && d().keys().hasOnly(['turnoId', 'tipo', 'montoCent', 'motivo', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().tipo in ['entrada', 'salida'] && d().montoCent is int && d().montoCent > 0 && d().montoCent <= 99999999
+        && d().motivo is string && d().motivo.size() >= 3 && d().motivo.size() <= 200 && txt('dia', 10) && txt('opId', 40)
+        && d().turnoId is string && get(DOC('turnos', d().turnoId)).data.estado == 'abierto'
+        && (get(DOC('turnos', d().turnoId)).data.uid == request.auth.uid || admin());
       allow update, delete: if false;
     }
     match /tiendas/alucines/resumenes/{id} {
