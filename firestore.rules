@@ -164,7 +164,10 @@ service cloud.firestore {
         && ( (d().estado == 'vendida' && resource.data.estado in ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba']
               && d().ventaCol in ['ventas', 'mkt_ventas']
               && !exists(DOC(d().ventaCol, d().ventaId)) && existsAfter(DOC(d().ventaCol, d().ventaId)))
-          || (resource.data.estado == 'vendida' && admin())
+          // Una pieza vendida no se vuelve a vender, ni por el admin: se corrige sin soltar su venta, o se libera al cancelarla.
+          || (resource.data.estado == 'vendida' && admin()
+              && ((d().estado == 'vendida' && d().ventaCol == resource.data.ventaCol && d().ventaId == resource.data.ventaId)
+                || (d().estado != 'vendida' && (resource.data.ventaCol != 'ventas' || getAfter(DOC('ventas', resource.data.ventaId)).data.estado == 'cancelada'))))
           || (resource.data.estado != 'vendida' && d().estado != 'vendida') );
       allow delete: if admin() && resource.data.estado != 'vendida';
     }

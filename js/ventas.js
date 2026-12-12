@@ -9,11 +9,11 @@ import * as Inv from './inventario.js';
 import * as Caja from './caja.js';
 import { METODOS, CANALES, MAX_LINEAS, siguienteFolio, folioCorto, sumar, opsVenta, opsAnulada, opsCancelar, huecos } from './venta-paquete.js';
 
-let ctx, S, carro = [];   // carro: ids de piezas; precio y datos se leen siempre del inventario
+let ctx, S, rehacer = null, carro = [];   // carro: ids de piezas; precio y datos se leen siempre del inventario
 const ver = { q: '', tipo: '' };
 
 export function escuchar(c) {
-  ctx = c; S = { ventas: [], mes: '' }; carro = [];
+  ctx = c; S = { ventas: [], mes: '' }; carro = []; rehacer = null;
   S.dejar = oir(diaDe(), () => {});
 }
 const oir = (desde, listo) => ctx.store.listen('ventas', { donde: [['dia', '>=', desde]] }, l => { S.ventas = l; listo(); ctx.pintar(); }, e => console.warn(e));
@@ -94,6 +94,9 @@ export function vista() {
     !caja.turnoId && h('div', { class: 'aviso aviso--aviso aviso-red' }, icono('lock'), h('div', null, h('b', null, 'Abre la caja para vender'),
       h('p', null, 'Así cada venta queda en el corte del día.'),
       h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: Caja.abrirMiTurno }, 'Abrir caja'))),
+    rehacer && h('div', { class: 'aviso aviso--aviso aviso-red' }, icono('triangle-alert'), h('div', null, h('b', null, `Cobrando otra vez la venta ${folioCorto(rehacer.id)}`),
+      h('p', null, 'Al cobrar se quita su aviso. Si esta venta es otra, toca “Dejar para después”.'),
+      h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: () => { rehacer = null; carro = []; ctx.pintar(); } }, 'Dejar para después'))),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar pieza'), icono('search'), buscar),
       tipos.length > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), tipos.map(([k, t]) => filtro(k, t.n)))),
@@ -180,23 +183,26 @@ function cobro() {
       ...(metodo === 'dividido' ? Object.keys(METODOS).map((k, n) => [iDiv[k], div[k] == null ? 'Revisa la cantidad: solo números.'
         : !n && sumaDiv !== s.totalCent ? `Los pagos deben sumar ${pesos(s.totalCent)}.` : '']) : []),
     ])) return;
-    ocupado = btn.disabled = true;
+    // Lo que se cobra queda fijo desde aquí: mientras contesta el servidor la hoja no se puede mover.
+    const pagos = metodo === 'dividido' ? div : { [metodo]: s.totalCent }, cambio = metodo === 'efectivo' && paga > s.totalCent ? paga - s.totalCent : 0, porDonde = canal.value;
+    ocupado = btn.disabled = form.inert = true;
     try {
       const caja = await cajaLista(lineas);
       if (!caja) { if (lineasCarro().length) pintar(); else hoja.cerrar(); return; }
       if (!hoja.muestra(form)) return avisar('No se cobró: cerraste la hoja antes de terminar.', true);
       const numero = siguienteFolio(caja, P.lista());
-      const { id, ops } = opsVenta({ caja, numero, lineas: lineas.map(({ p, ...l }) => l), descuentoCent: d, pagos: metodo === 'dividido' ? div : { [metodo]: s.totalCent },
-        canal: canal.value, dia: diaDe(), ahora: ctx.store.ahora() });
+      const { id, ops } = opsVenta({ caja, numero, lineas: lineas.map(({ p, ...l }) => l), descuentoCent: d, pagos,
+        canal: porDonde, dia: diaDe(), ahora: ctx.store.ahora() });
       carro = [];
       P.guardarConPendiente(ctx.store, ops, { tipo: 'Venta', texto: `Venta ${folioCorto(id)} · ${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}` });
+      if (rehacer) { P.confirmar(rehacer.clave); rehacer = null; }   // hasta aquí se quita el aviso: la venta nueva ya quedó anotada
       ctx.pintar();
       hoja.abrir('Venta guardada', [vacio('circle-check-big', `Folio ${folioCorto(id)}`, `${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}`,
-        metodo === 'efectivo' && paga > s.totalCent && h('p', { class: 'cambio' }, `Cambio: ${pesos(paga - s.totalCent)}`),
+        cambio > 0 && h('p', { class: 'cambio' }, `Cambio: ${pesos(cambio)}`),
         !navigator.onLine && h('p', null, 'Sin conexión: se sube sola cuando vuelva el internet.'))],
       [h('button', { type: 'button', class: 'btn btn--primario', onclick: hoja.cerrar }, 'Listo')]);
     } catch (e) { console.warn(e); avisar(e.message || 'No se pudo cobrar. Intenta otra vez.', true); }
-    finally { ocupado = btn.disabled = false; }
+    finally { ocupado = btn.disabled = form.inert = false; }
   }
   hoja.abrir('Cobrar', [form], [btn]);
 }
@@ -300,7 +306,7 @@ function cancelar(v) {
 }
 
 // ===== Venta que el servidor no aceptó (pantalla Sin subir) =====
-// El admin anula su folio si ya quedó saltado (si no, lo usa la siguiente venta). Con "Cobrar otra vez" las piezas que sigan disponibles vuelven al carrito.
+// El admin anula su folio si ya quedó saltado (si no, lo usa la siguiente venta). Con "Cobrar otra vez" las piezas disponibles pasan al carrito.
 export async function resolver(p, otraVez, btn) {
   if (ctx.necesitaRed()) return;
   if (!otraVez && !confirm(`¿Anular el folio ${folioCorto(p.id)}?\nEsa venta NO quedó guardada: si ya te pagaron, devuelve el dinero.`)) return;
@@ -309,13 +315,15 @@ export async function resolver(p, otraVez, btn) {
     const [d, caja] = await Promise.all([ctx.store.getServidor('ventas', p.id), ctx.store.getServidor('cajas', p.id[0])]);
     if (d && d.opId === p.opId) { P.confirmar(p.clave); return avisar('Esa venta sí se había guardado.'); }
     const ids = (p.ops || []).filter(o => o.c === 'piezas').map(o => o.id);
-    // Primero se guarda lo nuevo y luego se quita el aviso. Sin permiso de admin el hueco queda a la vista en Ventas.
-    if (!d && ctx.esAdmin() && Number(p.id.slice(2)) <= caja.ultimo) anular(p.id);
-    P.confirmar(p.clave);
-    if (!otraVez) return avisar('Listo, el aviso se quitó.');
-    carro = [...new Set([...carro, ...ids.filter(id => Inv.piezaViva(id)?.estado === 'disponible')])].slice(0, MAX_LINEAS);
+    if (!otraVez) {
+      if (!d && Number(p.id.slice(2)) <= caja.ultimo) anular(p.id);
+      P.confirmar(p.clave);
+      return avisar('Listo, el aviso se quitó.');
+    }
+    // El aviso sigue hasta cobrar de nuevo; el folio viejo queda a la vista en Ventas (“Folios sin venta”).
+    rehacer = p; carro = ids.filter(id => Inv.piezaViva(id)?.estado === 'disponible');
     ctx.ir('vender');
-    avisar(carro.length ? 'Revisa la venta y vuelve a cobrar.' : 'Esas piezas ya no están disponibles. Elige otra o devuelve el dinero.', !carro.length);
+    if (!carro.length) avisar('Esas piezas ya no están disponibles. Elige otra o devuelve el dinero.', true);
   } catch (e) { console.warn(e); avisar('No se pudo. Revisa tu internet e intenta otra vez.', true); }
   finally { btn.disabled = false; }
 }

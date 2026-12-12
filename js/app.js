@@ -371,7 +371,7 @@ const VISTAS = {
         h('div', { class: 'fila-acciones' },
           h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
           conf && p.c === 'ventas' && [
-            h('button', { type: 'button', class: 'btn btn--primario', onclick: ev => Ventas.resolver(p, true, ev.currentTarget) }, icono('shopping-cart'), 'Cobrar otra vez'),
+            p.tipo === 'Venta' && h('button', { type: 'button', class: 'btn btn--primario', onclick: ev => Ventas.resolver(p, true, ev.currentTarget) }, icono('shopping-cart'), 'Cobrar otra vez'),
             esAdmin() && h('button', { type: 'button', class: 'btn btn--peligro', onclick: ev => Ventas.resolver(p, false, ev.currentTarget) }, icono('ban'), 'Anular folio')],
           conf && p.clave !== 'danado' && p.c !== 'ventas' && esAdmin() && h('button', { type: 'button', class: 'btn btn--secundario',
             onclick: () => confirm('¿Quitar este aviso? Hazlo solo si ya lo corregiste.') && P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
