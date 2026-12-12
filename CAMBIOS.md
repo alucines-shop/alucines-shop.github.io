@@ -2,6 +2,9 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.6.2 — 2026-12-11 (T3 proyecto de pruebas)
+- En la computadora local la app usa el Firebase `alucines-pruebas`; el sitio publicado sigue usando solo `alucines-shop`.
+
 ## 0.6.1 — 2026-12-11
 - Reglas: productos con su propia regla (campos, textos cortos, foto JPEG ≤70 000, papelera solo admin); piezas con estados válidos y dañada/perdida solo admin; movimientos con fecha del servidor y cantidad acotada.
 - Tallas con cualquier nombre sin romper la pantalla; precio y costo con tope de $999,999.99; fotos de más de 15 MB se rechazan.
