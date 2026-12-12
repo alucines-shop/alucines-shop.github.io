@@ -196,7 +196,7 @@ function demoStore(como, simular) {
         data[o.c] = data[o.c] || {};
         if (o.t === 'del') delete data[o.c][o.id];
         else if (o.t === 'update' || o.t === 'merge') data[o.c][o.id] = { ...(data[o.c][o.id] || {}), ...o.data };
-        else data[o.c][o.id] = { ...o.data, creadoPor: usuario?.uid };
+        else data[o.c][o.id] = { ...o.data, creado: new Date(), creadoPor: usuario?.uid };
         touched.add(o.c);
       }
       touched.forEach(emit);

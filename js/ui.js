@@ -64,6 +64,7 @@ export const hoja = {
     $('#hoja').classList.add('abierta'); $('#velo').classList.add('abierto');
     setTimeout(() => $('#hoja [data-cerrar]').focus(), 60);
   },
+  muestra: el => $('#hoja').classList.contains('abierta') && $('#hoja').contains(el),
   cerrar() {
     if (!$('#hoja').classList.contains('abierta')) return;
     $('#hoja').classList.remove('abierta'); $('#velo').classList.remove('abierto');

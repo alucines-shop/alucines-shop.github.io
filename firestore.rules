@@ -93,17 +93,36 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
+    // Ventas (T8a): solo pagadas completas, o anuladas (folio en cero de una venta que el servidor no aceptó). No se borran ni se cambian:
+    // lo único que se puede es cancelarlas (admin). La pantalla no puede mentir en el total; cada pieza la cuida su propia regla.
+    function ventaCampos() {
+      return d().keys().hasOnly(['serie', 'numero', 'tipo', 'canal', 'lineas', 'subtotalCent', 'descuentoCent', 'totalCent', 'costoCent', 'pagadoCent', 'pagos',
+          'turnoId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().creado == request.time && d().cancelacion == null && d().tipo == 'contado' && d().canal in ['tienda', 'instagram', 'whatsapp', 'facebook', 'otro']
+        && d().dia is string && d().dia.size() == 10 && txt('opId', 40) && (d().turnoId == null || (d().turnoId is string && d().turnoId.size() <= 40))
+        && cent(d().subtotalCent) && cent(d().descuentoCent) && cent(d().costoCent) && d().lineas is list
+        && d().totalCent == d().subtotalCent - d().descuentoCent && d().pagadoCent == d().totalCent;
+    }
+    function pagosSuman(p) {
+      return p.keys().hasOnly(['efectivo', 'transferencia', 'tarjeta'])
+        && cent(p.get('efectivo', 0)) && cent(p.get('transferencia', 0)) && cent(p.get('tarjeta', 0))
+        && p.get('efectivo', 0) + p.get('transferencia', 0) + p.get('tarjeta', 0) == d().totalCent;
+    }
     match /tiendas/alucines/ventas/{folio} {
       allow read: if miembro();
-      allow create: if miembro() && firmaAlCrear() && textosCortos()
+      allow create: if miembro() && firmaAlCrear() && ventaCampos() && pagosSuman(d().pagos)
         && folio.matches('^[A-Z]-[0-9]{6}$') && d().serie == folio.split('-')[0] && d().numero == int(folio.split('-')[1])
-        && get(DOC('cajas', d().serie)).data.ultimo == d().numero - 1
-        && getAfter(DOC('cajas', d().serie)).data.ultimo == d().numero
-        && cent(d().totalCent) && cent(d().costoCent) && cent(d().descuentoCent) && cent(d().subtotalCent)
-        && d().estado in ['pagada', 'credito', 'anulada'] && d().cancelacion == null;
+        && (get(DOC('cajas', d().serie)).data.uid == request.auth.uid || admin())
+        && ((d().estado == 'pagada' && d().lineas.size() >= 1 && d().lineas.size() <= 30 && d().totalCent > 0)
+            || (d().estado == 'anulada' && d().lineas.size() == 0 && d().subtotalCent == 0 && d().costoCent == 0 && d().totalCent == 0))
+        // El folio adelanta la caja (puede saltar los que el servidor rechazó); los saltados solo se llenan con una anulada.
+        && ((d().numero > get(DOC('cajas', d().serie)).data.ultimo && d().numero <= get(DOC('cajas', d().serie)).data.ultimo + 50
+              && getAfter(DOC('cajas', d().serie)).data.ultimo == d().numero)
+            || (d().estado == 'anulada' && d().numero > 0 && d().numero <= get(DOC('cajas', d().serie)).data.ultimo));
       allow update: if admin() && firmaAlCambiar() && cambia(['estado', 'cancelacion', 'actualizado', 'actualizadoPor'])
-        && resource.data.estado in ['pagada', 'credito'] && d().estado == 'cancelada'
-        && d().cancelacion.uid == request.auth.uid && d().cancelacion.motivo is string && d().cancelacion.motivo.size() >= 3;
+        && resource.data.estado == 'pagada' && d().estado == 'cancelada'
+        && d().cancelacion.keys().hasOnly(['motivo', 'uid', 'fecha']) && d().cancelacion.uid == request.auth.uid && d().cancelacion.fecha == request.time
+        && d().cancelacion.motivo is string && d().cancelacion.motivo.size() >= 3 && d().cancelacion.motivo.size() <= 200;
       allow delete: if false;
     }
     function cajaTextos() { return d().nombre is string && d().nombre.size() <= 40 && d().dispositivo is string && d().dispositivo.size() <= 40; }
@@ -145,13 +164,19 @@ service cloud.firestore {
           || (resource.data.estado != 'vendida' && d().estado != 'vendida') );
       allow delete: if admin() && resource.data.estado != 'vendida';
     }
+    // Abonos (T8a): el pago de una venta nace junto con ella y la devolución junto con su cancelación; después no se tocan.
     match /tiendas/alucines/abonos/{id} {
       allow read: if miembro();
-      allow create: if miembro() && firmaAlCrear() && textosCortos() && d().montoCent is int && d().montoCent > 0 && d().estado == 'ok'
-        && (d().tipo != 'reembolso' || admin());
-      allow update: if admin() && firmaAlCambiar() && cambia(['estado', 'cancelacion', 'actualizado', 'actualizadoPor'])
-        && resource.data.estado == 'ok' && d().estado == 'cancelado' && d().cancelacion.motivo.size() >= 3;
-      allow delete: if false;
+      allow create: if miembro() && firmaAlCrear() && d().creado == request.time
+        && d().keys().hasOnly(['tipo', 'ventaId', 'metodo', 'montoCent', 'turnoId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().metodo in ['efectivo', 'transferencia', 'tarjeta'] && d().montoCent is int && d().montoCent > 0 && d().estado == 'ok' && d().cancelacion == null
+        && txt('dia', 10) && txt('opId', 40) && d().ventaId is string
+        && (d().turnoId == null || (d().turnoId is string && get(DOC('turnos', d().turnoId)).data.estado == 'abierto'))
+        && ((d().tipo == 'pago_venta' && !exists(DOC('ventas', d().ventaId)) && getAfter(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent
+              && getAfter(DOC('ventas', d().ventaId)).data.turnoId == d().turnoId)
+            || (d().tipo == 'reembolso' && admin() && get(DOC('ventas', d().ventaId)).data.estado == 'pagada' && getAfter(DOC('ventas', d().ventaId)).data.estado == 'cancelada'
+              && get(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent));
+      allow update, delete: if false;
     }
     match /tiendas/alucines/mkt_ventas/{id} {
       allow read: if miembro();
@@ -166,7 +191,8 @@ service cloud.firestore {
         && d().cant is int && d().cant >= -500 && d().cant <= 500
         && d().tipo in ['entrada_compra', 'venta', 'cancelacion', 'devolucion', 'ajuste', 'merma', 'apartado', 'liberar_apartado', 'publicar', 'despublicar', 'ajuste_costo']
         && (!(d().tipo in ['ajuste', 'ajuste_costo', 'cancelacion', 'merma']) || admin())
-        && txt('motivo', 200) && txt('talla', 12) && txt('codigo', 20);
+        && txt('motivo', 200) && txt('talla', 12) && txt('codigo', 20) && txt('ventaId', 20)
+        && (d().tipo != 'venta' || (d().cant == -1 && d().ventaId is string && !exists(DOC('ventas', d().ventaId)) && existsAfter(DOC('ventas', d().ventaId))));
       allow update, delete: if false;
     }
     // Turnos (T7): uno abierto por caja, lo abre quien tiene la caja (o admin); el único cambio es el corte, y después no se toca.
@@ -185,9 +211,11 @@ service cloud.firestore {
       allow delete: if false;
     }
     function cierreOk(c) {
-      return c.keys().hasOnly(['contadoCent', 'esperadoCent', 'entradasCent', 'salidasCent', 'diferenciaCent', 'nota', 'uid', 'fecha'])
+      // ventasCent, reembolsosCent, tarjetaCent y transferenciaCent llegan con 0.8.0; un corte de 0.7.0 no los trae.
+      return c.keys().hasOnly(['contadoCent', 'esperadoCent', 'entradasCent', 'salidasCent', 'ventasCent', 'reembolsosCent', 'tarjetaCent', 'transferenciaCent', 'diferenciaCent', 'nota', 'uid', 'fecha'])
+        && cent(c.get('ventasCent', 0)) && cent(c.get('reembolsosCent', 0)) && c.get('tarjetaCent', 0) is int && c.get('transferenciaCent', 0) is int
         && cent(c.contadoCent) && c.contadoCent <= 99999999 && cent(c.entradasCent) && cent(c.salidasCent)
-        && c.esperadoCent == resource.data.fondoCent + c.entradasCent - c.salidasCent
+        && c.esperadoCent == resource.data.fondoCent + c.entradasCent - c.salidasCent + c.get('ventasCent', 0) - c.get('reembolsosCent', 0)
         && c.diferenciaCent == c.contadoCent - c.esperadoCent
         && c.nota is string && c.nota.size() <= 200 && c.uid == request.auth.uid && c.fecha == request.time;
     }

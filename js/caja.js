@@ -9,7 +9,7 @@ import * as P from './pendientes.js';
 const MAX_CENT = 99999999;   // igual que inventario: más de $999,999.99 es un error de dedo
 const K = 'alucines-dispositivo';
 let ctx;   // { store, esAdmin, pintar, necesitaRed }
-let idRam = null, S, dejarMovs = null, turnoOido = null;
+let idRam = null, S, dejar = [], turnoOido = null;
 
 // Nombre al azar de este celular (no dice nada de la persona). Si el celular no deja guardarlo, dura hasta cerrar la app.
 function dispositivo() {
@@ -21,21 +21,23 @@ function dispositivo() {
 }
 
 export function escuchar(c) {
-  ctx = c; S = { cajas: null, abiertos: [], ultimos: [], movs: [], movsListos: false }; dejarMovs = null; turnoOido = null;
+  ctx = c; S = { cajas: null, abiertos: [], ultimos: [], movs: [], abonos: [], listos: {} }; dejar = []; turnoOido = null;
   const err = e => console.warn(e);
   ctx.store.listen('cajas', null, l => { S.cajas = l; seguirTurno(); ctx.pintar(); }, err);
   ctx.store.listen('turnos', { donde: [['estado', '==', 'abierto']] }, l => { S.abiertos = l; ctx.pintar(); }, err);
   ctx.store.listen('turnos', { orden: ['abiertoEl', 'desc'], limite: 12 }, l => { S.ultimos = l; ctx.pintar(); }, err);
 }
-const miCaja = () => S?.cajas?.find(c => c.dispositivo === dispositivo()) || null;
+export const miCaja = () => S?.cajas?.find(c => c.dispositivo === dispositivo()) || null;
 const miTurno = () => { const c = miCaja(); return (c?.turnoId && S.abiertos.find(t => t.id === c.turnoId)) || null; };
-// Solo se escuchan los movimientos del turno abierto de ESTA caja; al cambiar de turno se deja de escuchar el anterior.
+const completo = () => S.listos.movs && S.listos.abonos;   // lo que se ve ya viene del servidor
+const cuenta = t => corteCaja(t.fondoCent, S.movs, S.abonos);
+// Solo se escuchan los movimientos y pagos del turno abierto de ESTA caja; al cambiar de turno se deja de escuchar el anterior.
 function seguirTurno() {
   const id = miCaja()?.turnoId || null;
   if (id === turnoOido) return;
-  dejarMovs?.(); dejarMovs = null; turnoOido = id; S.movs = []; S.movsListos = false;
-  if (id) dejarMovs = ctx.store.listen('efectivo', { donde: [['turnoId', '==', id]], conEstado: true },
-    (l, m) => { S.movs = l; S.movsListos = !m.cache; ctx.pintar(); }, e => console.warn(e));
+  dejar.forEach(f => f()); turnoOido = id; S.movs = []; S.abonos = []; S.listos = {};
+  dejar = !id ? [] : [['efectivo', 'movs'], ['abonos', 'abonos']].map(([col, k]) => ctx.store.listen(col, { donde: [['turnoId', '==', id]], conEstado: true },
+    (l, m) => { S[k] = l; S.listos[k] = !m.cache; ctx.pintar(); }, e => console.warn(e)));
 }
 export const resumenMenu = () => { const c = miCaja(); return !c ? 'Fondo, entradas y corte' : miTurno() ? `Caja ${c.serie} abierta` : `Caja ${c.serie} cerrada`; };
 
@@ -73,14 +75,16 @@ function sinCaja() {
 }
 
 function abierta(c, t) {
-  const r = corteCaja(t.fondoCent, S.movs);
+  const r = cuenta(t);
   const movs = [...S.movs].sort((a, b) => milis(b.creado) - milis(a.creado));
   return [
     h('div', { class: 'kpi kpi--destacado' },
       h('span', { class: 'kpi-titulo' }, icono('banknote', { tam: 16 }), 'Debe haber en efectivo'),
       h('span', { class: 'kpi-valor dinero' }, pesos(r.esperadoCent)),
       h('span', { class: 'kpi-pie' }, `Caja ${c.serie} · abierta ${hora(t.abiertoEl)}`)),
-    h('dl', { class: 'datos datos--caja' }, dato('Empezaste con', pesos(t.fondoCent)), dato('Entradas', pesos(r.entradasCent)), dato('Salidas', pesos(r.salidasCent))),
+    h('dl', { class: 'datos datos--caja' }, dato('Empezaste con', pesos(t.fondoCent)), dato('Ventas en efectivo', pesos(r.ventasCent)),
+      dato('Entradas', pesos(r.entradasCent)), dato('Salidas', pesos(r.salidasCent)), r.reembolsosCent > 0 && dato('Devoluciones', pesos(r.reembolsosCent))),
+    otrosPagos(r) && h('p', { class: 'tenue otros-pagos' }, otrosPagos(r)),
     h('div', { class: 'grupo-btns' },
       boton('secundario', 'plus', 'Entrada', () => movimiento(t, 'entrada')),
       boton('secundario', 'minus', 'Salida', () => movimiento(t, 'salida'))),
@@ -94,6 +98,12 @@ function abierta(c, t) {
   ];
 }
 
+// Lo que se cobró y no está en el cajón.
+function otrosPagos(r) {
+  const l = [r.tarjetaCent && `tarjeta ${pesos(r.tarjetaCent)}`, r.transferenciaCent && `transferencia ${pesos(r.transferenciaCent)}`].filter(Boolean);
+  return l.length ? `Aparte del cajón: ${l.join(' · ')}` : '';
+}
+
 function cortes() {
   const l = S.ultimos.filter(t => t.estado === 'cerrado' && t.cierre);
   if (!l.length) return [];
@@ -103,6 +113,7 @@ function cortes() {
       return h('div', { class: 'fila fila--caja' },
         h('div', { class: 'fila-texto' }, h('b', null, hora(t.cierre.fecha)),
           h('span', null, `Caja ${t.cajaId} · Debía haber ${pesos(t.cierre.esperadoCent)} · Contaste ${pesos(t.cierre.contadoCent)}`),
+          otrosPagos(t.cierre) && h('span', null, otrosPagos(t.cierre)),
           t.cierre.nota && h('span', null, t.cierre.nota)),
         chipDiferencia(d));
     }))];
@@ -156,6 +167,7 @@ function formulario(titulo, accion, campos, guardar) {
   hoja.abrir(titulo, [form], [btn]);
 }
 
+export const abrirMiTurno = () => abrirTurno(miCaja());
 function abrirTurno(c) {
   const i = entradaDinero('k-fondo');
   formulario('Abrir caja', 'Abrir caja', [campo('k-fondo', '¿Con cuánto efectivo empiezas?', conPesos(i), 'Cuenta los billetes y monedas. Si no hay nada, escribe 0.')], (form, btn) => {
@@ -176,7 +188,7 @@ function movimiento(t, tipo) {
   const entra = tipo === 'entrada', i = entradaDinero('k-monto');
   const m = h('input', { id: 'k-motivo', maxlength: 100, autocomplete: 'off', placeholder: entra ? 'Ej. Cambio para la caja' : 'Ej. Pago de envío' });
   formulario(entra ? 'Entrada de efectivo' : 'Salida de efectivo', 'Guardar', [campo('k-monto', 'Cantidad', conPesos(i)), campo('k-motivo', 'Motivo', m, 'No escribas nombres ni teléfonos.')], (form, btn) => {
-    const montoCent = aCent(i.value), motivo = m.value.trim(), hay = corteCaja(t.fondoCent, S.movs).esperadoCent;
+    const montoCent = aCent(i.value), motivo = m.value.trim(), hay = cuenta(t).esperadoCent;
     if (!revisarCampos(form, [
       [i, errMonto(i.value, montoCent, 1) || (!entra && montoCent > hay ? `Solo debe haber ${pesos(hay)} en la caja.` : '')],
       [m, motivo.length >= 3 ? '' : 'Escribe para qué fue.']])) return;
@@ -191,21 +203,22 @@ function movimiento(t, tipo) {
 // El corte ya no se puede cambiar: pide internet y que no quede nada sin subir, para que la suma esté completa.
 function cerrarTurno(c, t) {
   if (ctx.necesitaRed()) return;
-  if (P.lista().length || !S.movsListos) return avisar('Todavía hay movimientos subiendo. Espera un momento y vuelve a intentar.', true);
+  if (P.lista().length || !completo()) return avisar('Todavía hay movimientos subiendo. Espera un momento y vuelve a intentar.', true);
   const i = entradaDinero('k-contado'), n = h('input', { id: 'k-nota', maxlength: 200, autocomplete: 'off' });
-  const { esperadoCent } = corteCaja(t.fondoCent, S.movs);
+  const antes = cuenta(t), { esperadoCent } = antes;
   const dif = h('p', { 'aria-live': 'polite' });
   i.addEventListener('input', () => { const x = aCent(i.value); dif.replaceChildren(...(x == null || x > MAX_CENT ? [] : [chipDiferencia(x - esperadoCent)])); });
   formulario('Cerrar caja', 'Cerrar caja', [
     h('dl', { class: 'datos' }, dato('Debe haber', pesos(esperadoCent)), dato('Empezaste con', pesos(t.fondoCent))),
+    otrosPagos(antes) && h('p', { class: 'tenue otros-pagos' }, otrosPagos(antes)),
     h('div', { class: 'campo boton-espacio' }, h('label', { for: 'k-contado' }, '¿Cuánto efectivo contaste?'), conPesos(i), dif),
     campo('k-nota', 'Nota (opcional)', n, 'No escribas nombres ni teléfonos.'),
   ], (form, btn) => {
     const contadoCent = aCent(i.value);
     if (!revisarCampos(form, [[i, errMonto(i.value, contadoCent, 0)]]) || ctx.necesitaRed()) return;
     // Pudo entrar un movimiento mientras la hoja estaba abierta: se vuelve a sumar.
-    const r = corteCaja(t.fondoCent, S.movs);
-    if (P.lista().length || !S.movsListos || r.esperadoCent !== esperadoCent) { hoja.cerrar(); return avisar('Hubo un movimiento nuevo. Vuelve a cerrar la caja.', true); }
+    const r = cuenta(t);
+    if (P.lista().length || !completo() || JSON.stringify(r) !== JSON.stringify(antes)) { hoja.cerrar(); return avisar('Hubo un movimiento nuevo. Vuelve a cerrar la caja.', true); }
     const diferenciaCent = contadoCent - esperadoCent;
     if (!confirm(`¿Cerrar la caja ${c.serie}?\nDebe haber ${pesos(esperadoCent)} y contaste ${pesos(contadoCent)}.\nDespués ya no se puede cambiar.`)) return;
     enServidor(btn, () => ctx.store.transaccion(async tx => {

@@ -112,7 +112,33 @@ body.pagina { padding: var(--espacio-6) var(--espacio-4); display: flex; justify
 .mosaico .mosaico-dato { margin-top: auto; }
 
 /* ===== Caja (T7) ===== */
-.datos--caja { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--espacio-3) 0 var(--espacio-4); }
+.datos--caja { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--espacio-3) 0 var(--espacio-4); }
 .datos--caja div { padding: var(--espacio-3) var(--espacio-2); }
 .datos--caja dd { font-size: clamp(.75rem, 3.6vw, var(--texto-16)); overflow-wrap: anywhere; }
 .fila--caja .fila-texto b { white-space: normal; overflow-wrap: anywhere; }
+
+/* ===== Ventas (T8) ===== */
+button.barra-carrito { border: 0; font: inherit; font-weight: var(--peso-fuerte); cursor: pointer; }
+.hueco-carrito { height: 72px; }   /* la barra fija no tapa el último mosaico */
+/* En computadora también se cobra en la hoja: la barra queda abajo a la derecha. */
+@media (min-width: 1024px) { .barra-carrito { display: flex; left: auto; right: var(--espacio-6); bottom: var(--espacio-6); width: 380px; } }
+.ticket-renglon .vitrina { width: 56px; height: 56px; aspect-ratio: auto; border-radius: var(--radio-chico); }
+.ticket-renglon .vitrina img { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); }
+.ticket-texto { min-width: 0; }
+.ticket-texto b { display: block; font-size: var(--texto-14); font-weight: var(--peso-fuerte); overflow-wrap: anywhere; }
+.ticket-texto span { font-size: var(--texto-12); color: var(--color-texto-tenue); }
+.ticket-precio { display: flex; align-items: center; gap: var(--espacio-1); }
+.ticket-renglon { grid-template-columns: 56px minmax(0, 1fr) auto; padding: var(--espacio-3); }
+.opciones--pago { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 480px) { .opciones--pago { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.form-producto .dividido .campo:first-child { margin-top: var(--espacio-4); }
+.form-producto [hidden] { display: none; }
+.cambio { margin-top: var(--espacio-3); padding: var(--espacio-3) var(--espacio-4); border-radius: var(--radio); background: var(--color-superficie-2); font-weight: var(--peso-fuerte); font-variant-numeric: tabular-nums; }
+.cambio:empty { display: none; }
+.vacio p.cambio { color: var(--color-ok); background: var(--tinte-ok); font-size: var(--texto-20); }
+.dia-ventas { display: flex; justify-content: space-between; align-items: baseline; margin: var(--espacio-5) 0 var(--espacio-2); }
+.dia-ventas .rotulo { margin: 0; }
+.tarjeta--lista { padding: var(--espacio-2); }
+.tarjeta--lista .fila { cursor: pointer; }
+.estado-venta { display: flex; align-items: center; gap: var(--espacio-2); margin-bottom: var(--espacio-3); }
+.otros-pagos { margin: var(--espacio-2) 0 var(--espacio-3); font-size: var(--texto-14); }

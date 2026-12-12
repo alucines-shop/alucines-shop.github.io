@@ -25,9 +25,13 @@ export function repartir(totalCent, bases) {
   return res;
 }
 
-// Efectivo que debe haber en la caja: fondo + entradas − salidas. movs: [{ tipo: 'entrada' | 'salida', montoCent }]
-export function corteCaja(fondoCent, movs) {
+// Efectivo que debe haber en la caja: fondo + entradas − salidas + ventas en efectivo − devoluciones en efectivo.
+// movs: [{ tipo: 'entrada' | 'salida', montoCent }] · abonos: [{ tipo, metodo, montoCent, estado }] ('reembolso' = dinero que se devolvió)
+export function corteCaja(fondoCent, movs, abonos = []) {
   const suma = t => movs.filter(m => m.tipo === t).reduce((a, m) => a + m.montoCent, 0);
   const entradasCent = suma('entrada'), salidasCent = suma('salida');
-  return { entradasCent, salidasCent, esperadoCent: fondoCent + entradasCent - salidasCent };
+  const pagos = (metodo, devuelto) => abonos.filter(a => a.estado === 'ok' && a.metodo === metodo && (a.tipo === 'reembolso') === devuelto).reduce((a, x) => a + x.montoCent, 0);
+  const ventasCent = pagos('efectivo', false), reembolsosCent = pagos('efectivo', true);
+  return { entradasCent, salidasCent, ventasCent, reembolsosCent, esperadoCent: fondoCent + entradasCent - salidasCent + ventasCent - reembolsosCent,
+    tarjetaCent: pagos('tarjeta', false) - pagos('tarjeta', true), transferenciaCent: pagos('transferencia', false) - pagos('transferencia', true) };
 }

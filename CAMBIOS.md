@@ -2,6 +2,13 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.8.0 — 2026-12-11 (T8a ventas)
+- Vender: buscar, elegir talla, descuento en pesos o porcentaje, efectivo (con cambio), transferencia, tarjeta o pago dividido. Funciona sin internet.
+- Cada venta lleva folio de su caja (A-1, A-2…), saca las piezas del inventario y suma el efectivo a la caja.
+- Más → Ventas: las del mes con su detalle. Admin: cancelar con motivo (regresa las piezas y registra la devolución).
+- Si el servidor no acepta una venta hecha sin internet: aviso rojo con "Cobrar otra vez" o "Anular folio"; las demás ventas sí suben.
+- Inicio: vendido hoy y ganancia del mes. El corte separa efectivo, tarjeta y transferencia.
+
 ## 0.7.0 — 2026-12-11 (T7 caja)
 - Más → Caja: cada celular es una caja con su letra; abrir con fondo, entradas y salidas de efectivo con motivo, y corte con lo contado.
 - El corte necesita internet y ya no se puede cambiar; abrir caja y registrar entradas o salidas funciona sin internet.

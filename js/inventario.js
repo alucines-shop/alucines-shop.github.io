@@ -38,7 +38,7 @@ const ordenTalla = (tipo, a, b) => {
   return (i < 0) - (j < 0) || i - j || a.localeCompare(b, 'es', { numeric: true });
 };
 // Map talla → { disp, apart, publ, piezas[] } de un producto. Map y no {}: una talla escrita como "constructor" no rompe nada.
-function tallasDe(p) {
+export function tallasDe(p) {
   const r = new Map();
   for (const x of S.piezas) if (x.productoId === p.id) {
     const k = String(x.talla);
@@ -48,6 +48,15 @@ function tallasDe(p) {
     if (x.estado === 'disponible') t.disp++; else if (x.estado === 'apartada') t.apart++; else t.publ++;
   }
   return new Map([...r].sort(([a], [b]) => ordenTalla(p.tipo, a, b)));
+}
+// Para Vender: productos activos, pieza o producto por id, y búsqueda por texto (también por código de pieza).
+export const activos = () => S.productos.filter(p => p.activo !== false)
+  .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
+export const piezaViva = id => S.piezas.find(x => x.id === id);
+export const producto = id => S.productos.find(p => p.id === id);
+export function coincide(p, texto) {
+  const q = sinAcentos(texto).trim();
+  return !q || sinAcentos([p.marca, p.modelo, p.color, TIPOS[p.tipo]?.n, ...[...tallasDe(p)].flatMap(([t, n]) => [t, ...n.piezas.map(x => x.codigo)])].join(' ')).includes(q);
 }
 const disponibles = p => S.piezas.filter(x => x.productoId === p.id && x.estado === 'disponible').length;
 export const existencias = () => { const act = new Set(S.productos.filter(p => p.activo !== false).map(p => p.id));
@@ -61,12 +70,12 @@ function chipsTallas(p, grandes) {
   }
   return c;
 }
-function vitrina(p, alt = '') {
+export function vitrina(p, alt = '') {
   return h('div', { class: 'vitrina' + (esFotoMini(p.fotoMini) ? '' : ' vitrina--sin-foto') },
     esFotoMini(p.fotoMini) ? h('img', { src: p.fotoMini, alt, loading: 'lazy' }) : icono(TIPOS[p.tipo]?.ico || 'package'));
 }
-function mosaico(p) {
-  return h('button', { type: 'button', class: 'mosaico', 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}`, onclick: () => abrirProducto(p) },
+export function mosaico(p, alTocar = () => abrirProducto(p)) {
+  return h('button', { type: 'button', class: 'mosaico', 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}`, onclick: alTocar },
     vitrina(p),
     h('div', { class: 'mosaico-cuerpo' },
       h('span', { class: 'mosaico-marca' }, p.marca),
@@ -77,20 +86,16 @@ function mosaico(p) {
 
 // ===== Pantalla Inventario =====
 export function vista() {
-  const activos = S.productos.filter(p => p.activo !== false);
+  const todos = activos();
   const conDisp = new Set(S.piezas.filter(x => x.estado === 'disponible').map(x => x.productoId));
-  const disp = activos.filter(p => conDisp.has(p.id)), agot = activos.filter(p => !conDisp.has(p.id));
+  const disp = todos.filter(p => conDisp.has(p.id)), agot = todos.filter(p => !conDisp.has(p.id));
   const caja = h('div', { class: 'mosaicos mosaicos--anchos' });
   function llenar() {
-    const q = sinAcentos(ver.q).trim();
-    const l = (ver.seg === 'disp' ? disp : agot)
-      .filter(p => !ver.tipo || p.tipo === ver.tipo)
-      .filter(p => !q || sinAcentos([p.marca, p.modelo, p.color, TIPOS[p.tipo]?.n, ...tallasDe(p).keys()].join(' ')).includes(q))
-      .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
-    caja.replaceChildren(...l.map(mosaico));
+    const l = (ver.seg === 'disp' ? disp : agot).filter(p => (!ver.tipo || p.tipo === ver.tipo) && coincide(p, ver.q));
+    caja.replaceChildren(...l.map(p => mosaico(p)));
     if (!l.length) caja.append(h('div', { class: 'vacio vacio--ancho' }, h('div', { class: 'vacio-ilustracion' }, icono('package-open')),
-      h('h3', null, !activos.length ? 'Aún no hay piezas' : ver.seg === 'agot' && !agot.length ? 'Nada agotado' : 'No hay nada así'),
-      h('p', null, !activos.length ? 'Toca “Agregar” para dar de alta tu primer producto con sus tallas.'
+      h('h3', null, !todos.length ? 'Aún no hay piezas' : ver.seg === 'agot' && !agot.length ? 'Nada agotado' : 'No hay nada así'),
+      h('p', null, !todos.length ? 'Toca “Agregar” para dar de alta tu primer producto con sus tallas.'
         : ver.seg === 'agot' && !agot.length ? 'Todos tus productos tienen piezas disponibles.' : 'Prueba con otra palabra o quita el filtro.')));
   }
   const seg = (k, txt, n) => h('button', { type: 'button', class: 'segmento', 'aria-pressed': String(ver.seg === k), onclick: () => { ver.seg = k; ctx.pintar(); } },

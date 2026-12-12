@@ -12,6 +12,7 @@ import { vigilarErrores, reportar } from './errores.js';
 import { $, $$, h, avisar, revisarCampos, hoja } from './ui.js';
 import * as Inv from './inventario.js';
 import * as Caja from './caja.js';
+import * as Ventas from './ventas.js';
 
 // Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
 if (window.top !== window.self) { document.body.hidden = true; throw new Error('La app no se abre dentro de otra página.'); }
@@ -192,6 +193,7 @@ function entrarApp() {
     }
     Inv.escuchar({ store, esAdmin, pintar, necesitaRed });
     Caja.escuchar({ store, esAdmin, pintar, necesitaRed });
+    Ventas.escuchar({ store, esAdmin, pintar, necesitaRed, abrir, ir: t => { subvista = null; ir(t); } });
     if (navigator.onLine) P.revisarAlAbrir(store).catch(e => console.warn(e));
   }
   ir(pestana);
@@ -206,7 +208,7 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja' };
+const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -263,7 +265,7 @@ const VISTAS = {
   inicio() {
     const nombre = (miembro.nombre || yo.nombre || '').split(' ')[0];
     const fecha = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
-    const n = S.solicitudes.length;
+    const n = S.solicitudes.length, v = Ventas.resumen();
     return [
       h('div', { class: 'encabezado' }, h('div', null,
         h('h1', { class: 'saludo' }, `Hola${nombre ? ', ' + nombre : ''}`),
@@ -275,8 +277,8 @@ const VISTAS = {
             h('p', null, n === 1 ? 'Alguien pide entrar a la app' : 'Personas piden entrar a la app')),
           icono('chevron-right', { clase: 'ico-fin' }))),
       h('div', { class: 'kpis' },
-        kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(0), pie: '0 piezas', tipo: 'destacado', onclick: () => ir('vender') }),
-        kpi({ ico: 'trending-up', tit: 'Ganancia real', valor: pesos(0), pie: 'Este mes', tipo: 'ok' }),
+        kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrir('ventas') }),
+        esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancia', valor: pesos(v.gananciaCent), pie: v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes', tipo: 'ok' }),
         kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(0), pie: '0 clientas', tipo: 'error', onclick: () => ir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
         kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
@@ -291,7 +293,8 @@ const VISTAS = {
     return [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Inv.papelera()];
   },
   caja: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Caja.vista()],
-  vender: () => pronto('shopping-cart', 'Aquí vas a cobrar: buscas la pieza, eliges la talla, aplicas el descuento y registras el pago o el abono.'),
+  vender: Ventas.vista,
+  ventas: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'), ...Ventas.lista()],
   clientas: () => pronto('users', 'Aquí verás a tus clientas: a la izquierda las que te deben y a la derecha las que están al corriente.'),
   mas() {
     const m = (ico, tit, sub) => menu(ico, tit, sub, () => avisar('Este apartado viene muy pronto.'));
@@ -304,7 +307,7 @@ const VISTAS = {
         m('wallet', 'Gastos', 'Renta, empaque, publicidad'),
         m('store', 'Mercado Libre', 'Publicaciones y ventas'),
         m('warehouse', 'Amazon', 'Publicaciones y depósitos'),
-        m('receipt-text', 'Ventas', 'Todas las ventas'),
+        menu('receipt-text', 'Ventas', 'Las de este mes', () => abrir('ventas')),
         m('arrow-left-right', 'Cambios y devoluciones', 'Tallas y defectos'),
         m('badge-percent', 'Promociones', 'Descuentos con fecha'),
         m('chart-column', 'Resumen y ganancias', 'Día, semana y mes'),
@@ -359,12 +362,15 @@ const VISTAS = {
       return h('div', { class: 'fila' },
         icono(conf ? 'triangle-alert' : 'cloud-sync', { clase: conf ? 'texto-error' : 'texto-aviso' }),
         h('div', { class: 'fila-texto' }, h('b', null, p.texto || p.tipo), h('span', null, conf ? `${p.motivo} · ${hora(p.desde)}` : `Guardado en el celular · ${hora(p.desde)}`),
-          // shortcut: los datos se muestran tal cual (texto) para volver a capturarlos; T8 hará la pantalla de conflicto de ventas.
+          // shortcut: los datos se muestran tal cual (texto) para volver a capturarlos; las ventas tienen sus propios botones.
           conf && p.ops?.length && h('details', { class: 'tecnico' }, h('summary', null, 'Datos para volver a capturarlo'),
             h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k.replace(/Cent$/, '')}: ${typeof v === 'object' ? JSON.stringify(v, enPesos) : enPesos(k, v)}`).join('\n')).join('\n\n')))),
         h('div', { class: 'fila-acciones' },
           h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
-          conf && p.clave !== 'danado' && esAdmin() && h('button', { type: 'button', class: 'btn btn--secundario',
+          conf && p.c === 'ventas' && [
+            h('button', { type: 'button', class: 'btn btn--primario', onclick: ev => Ventas.resolver(p, true, ev.currentTarget) }, icono('shopping-cart'), 'Cobrar otra vez'),
+            h('button', { type: 'button', class: 'btn btn--peligro', onclick: ev => Ventas.resolver(p, false, ev.currentTarget) }, icono('ban'), 'Anular folio')],
+          conf && p.clave !== 'danado' && p.c !== 'ventas' && esAdmin() && h('button', { type: 'button', class: 'btn btn--secundario',
             onclick: () => confirm('¿Quitar este aviso? Hazlo solo si ya lo corregiste.') && P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
     });
     return [
