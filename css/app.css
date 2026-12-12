@@ -115,3 +115,4 @@ body.pagina { padding: var(--espacio-6) var(--espacio-4); display: flex; justify
 .datos--caja { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--espacio-3) 0 var(--espacio-4); }
 .datos--caja div { padding: var(--espacio-3) var(--espacio-2); }
 .datos--caja dd { font-size: clamp(.75rem, 3.6vw, var(--texto-16)); overflow-wrap: anywhere; }
+.fila--caja .fila-texto b { white-space: normal; overflow-wrap: anywhere; }

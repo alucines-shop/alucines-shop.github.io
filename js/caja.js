@@ -66,7 +66,7 @@ function sinCaja() {
     vacio('calculator', 'Este celular todavía no es una caja', 'Cada celular que cobra tiene su letra, para que los folios no se repitan.',
       boton('primario', 'plus', 'Usar este celular como caja', nuevaCaja)),
     usadas.length > 0 && h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, '¿Cambiaste de celular? Pasa tu caja a este'),
-      usadas.map(c => h('div', { class: 'fila' },
+      usadas.map(c => h('div', { class: 'fila fila--caja' },
         h('div', { class: 'fila-texto' }, h('b', null, `Caja ${c.serie}`), h('span', null, c.nombre || '')),
         h('div', { class: 'fila-acciones' }, h('button', { type: 'button', class: 'btn btn--secundario btn--chico', onclick: ev => pasarCaja(c, ev.currentTarget) }, icono('refresh-cw'), 'Pasar aquí'))))),
   ];
@@ -86,7 +86,7 @@ function abierta(c, t) {
       boton('secundario', 'minus', 'Salida', () => movimiento(t, 'salida'))),
     h('button', { type: 'button', class: 'btn btn--primario btn--bloque boton-espacio', onclick: () => cerrarTurno(c, t) }, icono('lock'), 'Cerrar caja'),
     h('p', { class: 'rotulo rotulo--espacio' }, 'Movimientos de este turno'),
-    movs.length ? h('section', { class: 'tarjeta' }, movs.map(m => h('div', { class: 'fila' },
+    movs.length ? h('section', { class: 'tarjeta' }, movs.map(m => h('div', { class: 'fila fila--caja' },
       h('div', { class: 'fila-texto' }, h('b', null, m.motivo), h('span', null, hora(m.creado))),
       h('div', { class: 'fila-dato ' + (m.tipo === 'entrada' ? 'fila-dato--ok' : 'fila-dato--error') },
         h('span', { class: 'dinero' }, (m.tipo === 'entrada' ? '+' : '−') + pesos(m.montoCent))))))
@@ -100,7 +100,7 @@ function cortes() {
   return [h('p', { class: 'rotulo rotulo--espacio' }, 'Últimos cortes'),
     h('section', { class: 'tarjeta' }, l.map(t => {
       const d = t.cierre.diferenciaCent;
-      return h('div', { class: 'fila' },
+      return h('div', { class: 'fila fila--caja' },
         h('div', { class: 'fila-texto' }, h('b', null, hora(t.cierre.fecha)),
           h('span', null, `Caja ${t.cajaId} · Debía haber ${pesos(t.cierre.esperadoCent)} · Contaste ${pesos(t.cierre.contadoCent)}`),
           t.cierre.nota && h('span', null, t.cierre.nota)),
