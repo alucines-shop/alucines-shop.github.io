@@ -42,13 +42,22 @@ export function opsVenta({ caja, numero, lineas, descuentoCent, pagos, canal, di
   ] };
 }
 
-// Folio de una venta que el servidor no aceptó: se llena con una venta anulada (en cero) para que no quede un hueco sin explicar.
-export function opsAnulada({ id, ultimo, dia }) {
+// Folios que faltan entre las ventas de la lista (por caja). Los que siguen en el celular sin subir no cuentan.
+export function huecos(ventas, pendientes = []) {
+  const series = new Map(), r = [];
+  for (const v of ventas) { if (!series.has(v.serie)) series.set(v.serie, new Set()); series.get(v.serie).add(v.numero); }
+  const enCelular = new Set(pendientes.filter(p => p.c === 'ventas').map(p => p.id));
+  for (const [serie, nums] of series) for (let n = Math.min(...nums); n < Math.max(...nums); n++)
+    if (!nums.has(n) && !enCelular.has(idFolio(serie, n))) r.push(idFolio(serie, n));
+  return r;
+}
+
+// Folio saltado (su venta no la aceptó el servidor): el admin lo llena con una venta anulada, en cero y con motivo.
+export function opsAnulada({ id, uid, dia, ahora }) {
   const serie = id[0], numero = Number(id.slice(2));
   return [
     { t: 'set', c: 'ventas', id, data: { serie, numero, tipo: 'contado', canal: 'otro', lineas: [], subtotalCent: 0, descuentoCent: 0, totalCent: 0, costoCent: 0,
-      pagadoCent: 0, pagos: {}, turnoId: null, estado: 'anulada', cancelacion: null, dia } },
-    ...(numero > ultimo ? [{ t: 'update', c: 'cajas', id: serie, data: { ultimo: numero } }] : []),
+      pagadoCent: 0, pagos: {}, turnoId: null, estado: 'anulada', cancelacion: { motivo: 'La venta no se pudo guardar', uid, fecha: ahora }, dia } },
   ];
 }
 

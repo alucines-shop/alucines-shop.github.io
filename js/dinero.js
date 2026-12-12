@@ -31,7 +31,7 @@ export function corteCaja(fondoCent, movs, abonos = []) {
   const suma = t => movs.filter(m => m.tipo === t).reduce((a, m) => a + m.montoCent, 0);
   const entradasCent = suma('entrada'), salidasCent = suma('salida');
   const pagos = (metodo, devuelto) => abonos.filter(a => a.estado === 'ok' && a.metodo === metodo && (a.tipo === 'reembolso') === devuelto).reduce((a, x) => a + x.montoCent, 0);
-  const ventasCent = pagos('efectivo', false), reembolsosCent = pagos('efectivo', true);
-  return { entradasCent, salidasCent, ventasCent, reembolsosCent, esperadoCent: fondoCent + entradasCent - salidasCent + ventasCent - reembolsosCent,
+  const ventasEfectivoCent = pagos('efectivo', false), reembolsosEfectivoCent = pagos('efectivo', true);
+  return { entradasCent, salidasCent, ventasEfectivoCent, reembolsosEfectivoCent, esperadoCent: fondoCent + entradasCent - salidasCent + ventasEfectivoCent - reembolsosEfectivoCent,
     tarjetaCent: pagos('tarjeta', false) - pagos('tarjeta', true), transferenciaCent: pagos('transferencia', false) - pagos('transferencia', true) };
 }

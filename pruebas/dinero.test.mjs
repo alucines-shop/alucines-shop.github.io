@@ -17,9 +17,9 @@ for (const [t, b] of [[1856, [8000, 12000, 2500]], [6000, [2, 4, 0.5]], [1, [3, 
 assert.match(pesos(123450), /^\$1,234\.50$/);
 assert.equal(diaDe(new Date('2026-12-11T05:30:00Z')), '2026-12-10');   // 23:30 en México sigue siendo el día 10
 assert.equal(mesDe(new Date('2026-12-11T05:30:00Z')), '2026-12');
-assert.deepEqual(corteCaja(50000, [{ tipo: 'entrada', montoCent: 10000 }, { tipo: 'salida', montoCent: 2550 }]), { entradasCent: 10000, salidasCent: 2550, ventasCent: 0, reembolsosCent: 0, esperadoCent: 57450, tarjetaCent: 0, transferenciaCent: 0 });
+assert.deepEqual(corteCaja(50000, [{ tipo: 'entrada', montoCent: 10000 }, { tipo: 'salida', montoCent: 2550 }]), { entradasCent: 10000, salidasCent: 2550, ventasEfectivoCent: 0, reembolsosEfectivoCent: 0, esperadoCent: 57450, tarjetaCent: 0, transferenciaCent: 0 });
 const ab = (tipo, metodo, montoCent, estado = 'ok') => ({ tipo, metodo, montoCent, estado });
 assert.deepEqual(corteCaja(1000, [], [ab('pago_venta', 'efectivo', 500), ab('reembolso', 'efectivo', 200), ab('pago_venta', 'tarjeta', 900), ab('reembolso', 'transferencia', 50), ab('pago_venta', 'efectivo', 7, 'cancelado')]),
-  { entradasCent: 0, salidasCent: 0, ventasCent: 500, reembolsosCent: 200, esperadoCent: 1300, tarjetaCent: 900, transferenciaCent: -50 });
+  { entradasCent: 0, salidasCent: 0, ventasEfectivoCent: 500, reembolsosEfectivoCent: 200, esperadoCent: 1300, tarjetaCent: 900, transferenciaCent: -50 });
 assert.equal(corteCaja(0, []).esperadoCent, 0);
 console.log('dinero y fechas: todo bien');

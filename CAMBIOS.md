@@ -5,8 +5,8 @@ Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale 
 ## 0.8.0 — 2026-12-11 (T8a ventas)
 - Vender: buscar, elegir talla, descuento en pesos o porcentaje, efectivo (con cambio), transferencia, tarjeta o pago dividido. Funciona sin internet.
 - Cada venta lleva folio de su caja (A-1, A-2…), saca las piezas del inventario y suma el efectivo a la caja.
-- Más → Ventas: las del mes con su detalle. Admin: cancelar con motivo (regresa las piezas y registra la devolución).
-- Si el servidor no acepta una venta hecha sin internet: aviso rojo con "Cobrar otra vez" o "Anular folio"; las demás ventas sí suben.
+- Más → Ventas: las del mes con su detalle. Admin: cancelar con motivo (regresa las piezas y registra la devolución). Para vender o cancelar la caja debe estar abierta.
+- Si el servidor no acepta una venta hecha sin internet: aviso rojo con "Cobrar otra vez" o "Anular folio" (admin); las demás ventas sí suben y los folios saltados se ven en Ventas.
 - Inicio: vendido hoy y ganancia del mes. El corte separa efectivo, tarjeta y transferencia.
 
 ## 0.7.0 — 2026-12-11 (T7 caja)

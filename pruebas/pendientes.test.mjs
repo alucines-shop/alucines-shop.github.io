@@ -15,7 +15,7 @@ const tienda = (commit, uid = 'ana') => ({ newId: () => 'auto1', uid: () => uid,
 let ok, vistoAlMandar;
 const k = P.guardarConPendiente(tienda(ops => { vistoAlMandar = P.lista()[0]; return new Promise(r => ok = r); }),
   [{ t: 'set', c: 'ventas', id: null, data: { totalCent: 50000, fecha: SENTINELA, piezas: ['p1'] } }], { tipo: 'venta', texto: 'A-000001' });
-assert.equal(k, 'ventas/auto1');
+assert.match(k, /^ventas\/auto1#/);
 assert.equal(vistoAlMandar.uid, 'ana');
 assert.match(vistoAlMandar.opId, /^[0-9a-f-]{36}$/);
 assert.deepEqual(vistoAlMandar.ops, [{ t: 'set', c: 'ventas', id: 'auto1', data: { totalCent: 50000, piezas: ['p1'], opId: vistoAlMandar.opId } }]);
@@ -28,7 +28,13 @@ await espera();
 assert.equal(P.lista()[0].estado, 'conflicto');
 assert.equal(P.lista()[0].ops[0].data.totalCent, 100);
 assert.equal(conflictos, 1);
-P.confirmar('ventas/A-000002');
+// Otra venta con el mismo folio no borra el aviso de la rechazada.
+const otra = P.guardarConPendiente(tienda(async () => {}), [{ t: 'set', c: 'ventas', id: 'A-000002', data: { totalCent: 900 } }], { tipo: 'venta' });
+assert.equal(P.lista().length, 2);
+await espera();
+assert.deepEqual(P.lista().map(p => [p.estado, p.ops[0].data.totalCent]), [['conflicto', 100]]);
+assert.ok(!P.lista().some(p => p.clave === otra));
+P.confirmar(P.lista()[0].clave);
 
 // 3) Sin documento nuevo con firma no se acepta (ni bitácora ni errores).
 assert.throws(() => P.guardarConPendiente(tienda(rechaza), [{ t: 'update', c: 'piezas', id: 'p1', data: {} }], { tipo: 'x' }));
@@ -58,7 +64,7 @@ llena = false; P.vaciar();
 // 6) Lista dañada: no se sobrescribe, se ve como conflicto, y lo nuevo también cuenta (en RAM).
 mem.set('alucines-pendientes-v1', '{roto');
 P.guardarConPendiente(tienda(() => new Promise(() => {})), [{ t: 'set', c: 'ventas', id: 'A-000010', data: {} }], { tipo: 'venta' });
-assert.deepEqual(P.lista().map(p => p.clave), ['danado', 'ventas/A-000010']);
+assert.deepEqual(P.lista().map(p => p.clave.split('#')[0]), ['danado', 'ventas/A-000010']);
 assert.equal(mem.get('alucines-pendientes-v1'), '{roto');
 P.vaciar();
 assert.equal(P.lista().length, 0);

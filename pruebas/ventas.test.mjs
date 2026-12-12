@@ -1,6 +1,6 @@
 // Folios, descuento y paquete de una venta: node pruebas/ventas.test.mjs
 import assert from 'node:assert/strict';
-import { siguienteFolio, folioCorto, idFolio, sumar, opsVenta, opsAnulada, opsCancelar } from '../js/venta-paquete.js';
+import { siguienteFolio, folioCorto, idFolio, sumar, opsVenta, opsAnulada, opsCancelar, huecos } from '../js/venta-paquete.js';
 
 const caja = { serie: 'A', ultimo: 7, turnoId: 't1' };
 assert.equal(idFolio('A', 12), 'A-000012');
@@ -25,8 +25,10 @@ assert.equal(de('cajas')[0].data.ultimo, 8);
 assert.deepEqual([de('piezas').length, de('movimientos').length, de('abonos').length], [3, 3, 2]);   // sin abono en cero
 assert.equal(de('abonos').reduce((a, o) => a + o.data.montoCent, 0), 89999);
 
-assert.equal(opsAnulada({ id: 'A-000008', ultimo: 9, dia: 'd' }).length, 1);   // hueco viejo: la caja no se mueve
-assert.equal(opsAnulada({ id: 'A-000008', ultimo: 7, dia: 'd' })[1].data.ultimo, 8);
+assert.equal(opsAnulada({ id: 'A-000008', uid: 'u', dia: 'd', ahora: 'T' }).length, 1);   // la caja no se mueve
+const v = (serie, numero) => ({ serie, numero });
+assert.deepEqual(huecos([v('A', 3), v('A', 7), v('A', 5), v('B', 1)], [{ c: 'ventas', id: 'A-000006' }]), ['A-000004']);
+assert.deepEqual(huecos([]), []);
 const c = opsCancelar({ venta: { id, ...de('ventas')[0].data }, motivo: 'No le quedó', uid: 'u', turnoId: null, dia: 'd', ahora: 'T' });
 assert.equal(c.filter(o => o.c === 'abonos').reduce((a, o) => a + o.data.montoCent, 0), 89999);
 assert.equal(c.filter(o => o.c === 'piezas' && o.data.estado === 'disponible').length, 3);

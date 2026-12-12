@@ -259,6 +259,7 @@ function pronto(ico, txt) {
   return [h('div', { class: 'vacio' },
     h('div', { class: 'vacio-ilustracion' }, icono(ico)), h('h3', null, 'Muy pronto'), h('p', null, txt))];
 }
+const abrirVentas = () => { abrir('ventas'); Ventas.cargarMes(); };
 const abrir = sv => { subvista = sv; pintar(); window.scrollTo(0, 0); };
 
 const VISTAS = {
@@ -277,8 +278,9 @@ const VISTAS = {
             h('p', null, n === 1 ? 'Alguien pide entrar a la app' : 'Personas piden entrar a la app')),
           icono('chevron-right', { clase: 'ico-fin' }))),
       h('div', { class: 'kpis' },
-        kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrir('ventas') }),
-        esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancia', valor: pesos(v.gananciaCent), pie: v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes', tipo: 'ok' }),
+        kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrirVentas() }),
+        esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancia', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
+          pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes', tipo: 'ok', onclick: Ventas.cargarMes }),
         kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(0), pie: '0 clientas', tipo: 'error', onclick: () => ir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
         kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
@@ -307,7 +309,7 @@ const VISTAS = {
         m('wallet', 'Gastos', 'Renta, empaque, publicidad'),
         m('store', 'Mercado Libre', 'Publicaciones y ventas'),
         m('warehouse', 'Amazon', 'Publicaciones y depósitos'),
-        menu('receipt-text', 'Ventas', 'Las de este mes', () => abrir('ventas')),
+        menu('receipt-text', 'Ventas', 'Las de este mes', () => abrirVentas()),
         m('arrow-left-right', 'Cambios y devoluciones', 'Tallas y defectos'),
         m('badge-percent', 'Promociones', 'Descuentos con fecha'),
         m('chart-column', 'Resumen y ganancias', 'Día, semana y mes'),
@@ -362,6 +364,7 @@ const VISTAS = {
       return h('div', { class: 'fila' },
         icono(conf ? 'triangle-alert' : 'cloud-sync', { clase: conf ? 'texto-error' : 'texto-aviso' }),
         h('div', { class: 'fila-texto' }, h('b', null, p.texto || p.tipo), h('span', null, conf ? `${p.motivo} · ${hora(p.desde)}` : `Guardado en el celular · ${hora(p.desde)}`),
+          conf && p.c === 'ventas' && Ventas.datosPendiente(p).map(t => h('span', null, t)),
           // shortcut: los datos se muestran tal cual (texto) para volver a capturarlos; las ventas tienen sus propios botones.
           conf && p.ops?.length && h('details', { class: 'tecnico' }, h('summary', null, 'Datos para volver a capturarlo'),
             h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k.replace(/Cent$/, '')}: ${typeof v === 'object' ? JSON.stringify(v, enPesos) : enPesos(k, v)}`).join('\n')).join('\n\n')))),
@@ -369,7 +372,7 @@ const VISTAS = {
           h('span', { class: 'chip ' + (conf ? 'chip--error' : 'chip--aviso') }, conf ? 'No se subió' : 'Esperando internet'),
           conf && p.c === 'ventas' && [
             h('button', { type: 'button', class: 'btn btn--primario', onclick: ev => Ventas.resolver(p, true, ev.currentTarget) }, icono('shopping-cart'), 'Cobrar otra vez'),
-            h('button', { type: 'button', class: 'btn btn--peligro', onclick: ev => Ventas.resolver(p, false, ev.currentTarget) }, icono('ban'), 'Anular folio')],
+            esAdmin() && h('button', { type: 'button', class: 'btn btn--peligro', onclick: ev => Ventas.resolver(p, false, ev.currentTarget) }, icono('ban'), 'Anular folio')],
           conf && p.clave !== 'danado' && p.c !== 'ventas' && esAdmin() && h('button', { type: 'button', class: 'btn btn--secundario',
             onclick: () => confirm('¿Quitar este aviso? Hazlo solo si ya lo corregiste.') && P.confirmar(p.clave) }, icono('check'), 'Ya lo revisé')));
     });

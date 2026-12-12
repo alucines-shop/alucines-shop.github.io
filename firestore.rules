@@ -98,10 +98,14 @@ service cloud.firestore {
     function ventaCampos() {
       return d().keys().hasOnly(['serie', 'numero', 'tipo', 'canal', 'lineas', 'subtotalCent', 'descuentoCent', 'totalCent', 'costoCent', 'pagadoCent', 'pagos',
           'turnoId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
-        && d().creado == request.time && d().cancelacion == null && d().tipo == 'contado' && d().canal in ['tienda', 'instagram', 'whatsapp', 'facebook', 'otro']
+        && d().creado == request.time && d().tipo == 'contado' && d().canal in ['tienda', 'instagram', 'whatsapp', 'facebook', 'otro']
         && d().dia is string && d().dia.size() == 10 && txt('opId', 40) && (d().turnoId == null || (d().turnoId is string && d().turnoId.size() <= 40))
         && cent(d().subtotalCent) && cent(d().descuentoCent) && cent(d().costoCent) && d().lineas is list
         && d().totalCent == d().subtotalCent - d().descuentoCent && d().pagadoCent == d().totalCent;
+    }
+    function motivoOk(c) {
+      return c.keys().hasOnly(['motivo', 'uid', 'fecha']) && c.uid == request.auth.uid && c.fecha == request.time
+        && c.motivo is string && c.motivo.size() >= 3 && c.motivo.size() <= 200;
     }
     function pagosSuman(p) {
       return p.keys().hasOnly(['efectivo', 'transferencia', 'tarjeta'])
@@ -113,16 +117,16 @@ service cloud.firestore {
       allow create: if miembro() && firmaAlCrear() && ventaCampos() && pagosSuman(d().pagos)
         && folio.matches('^[A-Z]-[0-9]{6}$') && d().serie == folio.split('-')[0] && d().numero == int(folio.split('-')[1])
         && (get(DOC('cajas', d().serie)).data.uid == request.auth.uid || admin())
-        && ((d().estado == 'pagada' && d().lineas.size() >= 1 && d().lineas.size() <= 30 && d().totalCent > 0)
-            || (d().estado == 'anulada' && d().lineas.size() == 0 && d().subtotalCent == 0 && d().costoCent == 0 && d().totalCent == 0))
-        // El folio adelanta la caja (puede saltar los que el servidor rechazó); los saltados solo se llenan con una anulada.
-        && ((d().numero > get(DOC('cajas', d().serie)).data.ultimo && d().numero <= get(DOC('cajas', d().serie)).data.ultimo + 50
+        // El folio adelanta la caja (puede saltar los que el servidor rechazó); los saltados solo los llena el admin con una anulada.
+        && ((d().estado == 'pagada' && d().cancelacion == null && d().lineas.size() >= 1 && d().lineas.size() <= 30 && d().totalCent > 0
+              && d().turnoId is string && d().turnoId == get(DOC('cajas', d().serie)).data.turnoId
+              && d().numero > get(DOC('cajas', d().serie)).data.ultimo && d().numero <= get(DOC('cajas', d().serie)).data.ultimo + 50
               && getAfter(DOC('cajas', d().serie)).data.ultimo == d().numero)
-            || (d().estado == 'anulada' && d().numero > 0 && d().numero <= get(DOC('cajas', d().serie)).data.ultimo));
+            || (d().estado == 'anulada' && admin() && motivoOk(d().cancelacion) && d().lineas.size() == 0 && d().turnoId == null
+              && d().subtotalCent == 0 && d().costoCent == 0 && d().totalCent == 0 && d().numero > 0 && d().numero <= get(DOC('cajas', d().serie)).data.ultimo));
       allow update: if admin() && firmaAlCambiar() && cambia(['estado', 'cancelacion', 'actualizado', 'actualizadoPor'])
         && resource.data.estado == 'pagada' && d().estado == 'cancelada'
-        && d().cancelacion.keys().hasOnly(['motivo', 'uid', 'fecha']) && d().cancelacion.uid == request.auth.uid && d().cancelacion.fecha == request.time
-        && d().cancelacion.motivo is string && d().cancelacion.motivo.size() >= 3 && d().cancelacion.motivo.size() <= 200;
+        && motivoOk(d().cancelacion);
       allow delete: if false;
     }
     function cajaTextos() { return d().nombre is string && d().nombre.size() <= 40 && d().dispositivo is string && d().dispositivo.size() <= 40; }
@@ -171,7 +175,7 @@ service cloud.firestore {
         && d().keys().hasOnly(['tipo', 'ventaId', 'metodo', 'montoCent', 'turnoId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
         && d().metodo in ['efectivo', 'transferencia', 'tarjeta'] && d().montoCent is int && d().montoCent > 0 && d().estado == 'ok' && d().cancelacion == null
         && txt('dia', 10) && txt('opId', 40) && d().ventaId is string
-        && (d().turnoId == null || (d().turnoId is string && get(DOC('turnos', d().turnoId)).data.estado == 'abierto'))
+        && d().turnoId is string && get(DOC('turnos', d().turnoId)).data.estado == 'abierto'
         && ((d().tipo == 'pago_venta' && !exists(DOC('ventas', d().ventaId)) && getAfter(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent
               && getAfter(DOC('ventas', d().ventaId)).data.turnoId == d().turnoId)
             || (d().tipo == 'reembolso' && admin() && get(DOC('ventas', d().ventaId)).data.estado == 'pagada' && getAfter(DOC('ventas', d().ventaId)).data.estado == 'cancelada'
@@ -211,11 +215,11 @@ service cloud.firestore {
       allow delete: if false;
     }
     function cierreOk(c) {
-      // ventasCent, reembolsosCent, tarjetaCent y transferenciaCent llegan con 0.8.0; un corte de 0.7.0 no los trae.
-      return c.keys().hasOnly(['contadoCent', 'esperadoCent', 'entradasCent', 'salidasCent', 'ventasCent', 'reembolsosCent', 'tarjetaCent', 'transferenciaCent', 'diferenciaCent', 'nota', 'uid', 'fecha'])
-        && cent(c.get('ventasCent', 0)) && cent(c.get('reembolsosCent', 0)) && c.get('tarjetaCent', 0) is int && c.get('transferenciaCent', 0) is int
+      // ventasEfectivoCent, reembolsosEfectivoCent, tarjetaCent y transferenciaCent llegan con 0.8.0; un corte de 0.7.0 no los trae.
+      return c.keys().hasOnly(['contadoCent', 'esperadoCent', 'entradasCent', 'salidasCent', 'ventasEfectivoCent', 'reembolsosEfectivoCent', 'tarjetaCent', 'transferenciaCent', 'diferenciaCent', 'nota', 'uid', 'fecha'])
+        && cent(c.get('ventasEfectivoCent', 0)) && cent(c.get('reembolsosEfectivoCent', 0)) && c.get('tarjetaCent', 0) is int && c.get('transferenciaCent', 0) is int
         && cent(c.contadoCent) && c.contadoCent <= 99999999 && cent(c.entradasCent) && cent(c.salidasCent)
-        && c.esperadoCent == resource.data.fondoCent + c.entradasCent - c.salidasCent + c.get('ventasCent', 0) - c.get('reembolsosCent', 0)
+        && c.esperadoCent == resource.data.fondoCent + c.entradasCent - c.salidasCent + c.get('ventasEfectivoCent', 0) - c.get('reembolsosEfectivoCent', 0)
         && c.diferenciaCent == c.contadoCent - c.esperadoCent
         && c.nota is string && c.nota.size() <= 200 && c.uid == request.auth.uid && c.fecha == request.time;
     }

@@ -7,22 +7,29 @@ import { diaDe, mesDe } from './fechas.js';
 import * as P from './pendientes.js';
 import * as Inv from './inventario.js';
 import * as Caja from './caja.js';
-import { METODOS, CANALES, MAX_LINEAS, siguienteFolio, folioCorto, sumar, opsVenta, opsAnulada, opsCancelar } from './venta-paquete.js';
+import { METODOS, CANALES, MAX_LINEAS, siguienteFolio, folioCorto, sumar, opsVenta, opsAnulada, opsCancelar, huecos } from './venta-paquete.js';
 
 let ctx, S, carro = [];   // carro: ids de piezas; precio y datos se leen siempre del inventario
 const ver = { q: '', tipo: '' };
 
 export function escuchar(c) {
-  ctx = c; S = { ventas: [] }; carro = [];
-  // Este mes, y al menos 15 días para poder cancelar a principios de mes.
-  // shortcut: escucha todas las ventas del mes (1 lectura por venta al abrir); con más de ~1000 al mes pasar a resumenes (T16).
-  const desde = [mesDe() + '-01', diaDe(new Date(Date.now() - 15 * 864e5))].sort()[0];
-  ctx.store.listen('ventas', { donde: [['dia', '>=', desde]] }, l => { S.ventas = l; ctx.pintar(); }, e => console.warn(e));
+  ctx = c; S = { ventas: [], mes: '' }; carro = [];
+  S.dejar = oir(diaDe(), () => {});
+}
+const oir = (desde, listo) => ctx.store.listen('ventas', { donde: [['dia', '>=', desde]] }, l => { S.ventas = l; listo(); ctx.pintar(); }, e => console.warn(e));
+// Al abrir la app solo se leen las ventas de hoy; el mes se lee al abrir Ventas o tocar Ganancia (cada venta leída cuenta en el plan gratis).
+// Trae este mes, y al menos 15 días para poder cancelar a principios de mes.
+// shortcut: lee todas las ventas del mes; con más de ~500 al mes pasar a resumenes (T16).
+export function cargarMes() {
+  if (S.mes) return;
+  S.mes = 'cargando'; S.dejar();
+  S.dejar = oir([mesDe() + '-01', diaDe(new Date(Date.now() - 15 * 864e5))].sort()[0], () => { S.mes = 'listo'; });
+  ctx.pintar();
 }
 
 // Para Inicio. La ganancia solo cuenta piezas con costo capturado.
 export function resumen() {
-  const hoy = diaDe(), mes = mesDe(), r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0 };
+  const hoy = diaDe(), mes = mesDe(), r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0, mes: S?.mes };
   for (const v of S?.ventas || []) if (v.estado === 'pagada') {
     if (v.dia === hoy) { r.hoyCent += v.totalCent; r.hoyPiezas += v.lineas.length; }
     if (v.dia.startsWith(mes)) for (const l of v.lineas) { if (l.costoCent > 0) r.gananciaCent += l.finalCent - l.costoCent; else r.sinCosto++; }
@@ -84,15 +91,15 @@ export function vista() {
   llenar();
   const total = pesos(sumar(lineas).totalCent);
   return [
-    !caja.turnoId && h('div', { class: 'aviso aviso--aviso aviso-red' }, icono('lock'), h('div', null, h('b', null, 'Caja sin abrir'),
-      h('p', null, 'Puedes vender, pero el efectivo no saldrá en ningún corte.'),
+    !caja.turnoId && h('div', { class: 'aviso aviso--aviso aviso-red' }, icono('lock'), h('div', null, h('b', null, 'Abre la caja para vender'),
+      h('p', null, 'Así cada venta queda en el corte del día.'),
       h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: Caja.abrirMiTurno }, 'Abrir caja'))),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar pieza'), icono('search'), buscar),
       tipos.length > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), tipos.map(([k, t]) => filtro(k, t.n)))),
     grid,
     lineas.length > 0 && h('div', { class: 'hueco-carrito' }),
-    lineas.length > 0 && h('button', { type: 'button', class: 'barra-carrito', 'aria-label': `Cobrar ${piezasTxt(lineas.length)}, ${total}`, onclick: cobro },
+    lineas.length > 0 && h('button', { type: 'button', class: 'barra-carrito', 'aria-label': `Cobrar ${piezasTxt(lineas.length)}, ${total}`, onclick: caja.turnoId ? cobro : Caja.abrirMiTurno },
       h('span', { class: 'cuenta-piezas num' }, String(lineas.length)), 'Venta', h('span', { class: 'dinero' }, total), h('span', { class: 'ir' }, 'Cobrar', icono('chevron-right', { tam: 16 }))),
   ];
 }
@@ -199,6 +206,7 @@ function cobro() {
 async function cajaLista(lineas) {
   const local = Caja.miCaja();
   if (!local) { avisar('Este celular ya no tiene caja.', true); return null; }
+  if (!local.turnoId) { avisar('Primero abre la caja.', true); return null; }
   if (!navigator.onLine) return local;
   const r = await Promise.race([
     Promise.all([ctx.store.getServidor('cajas', local.id), ...lineas.map(l => ctx.store.getServidor('piezas', l.piezaId))]),
@@ -207,6 +215,7 @@ async function cajaLista(lineas) {
   if (!r) return local;
   const [srv, ...piezas] = r;
   if (srv?.dispositivo !== local.dispositivo) { avisar('Esta caja ya está en otro celular.', true); return null; }
+  if (srv.turnoId !== local.turnoId && !P.lista().length) { avisar('La caja se cerró o cambió de turno. Revisa y vuelve a cobrar.', true); return null; }
   const malas = lineas.filter((l, i) => piezas[i]?.estado !== 'disponible');
   if (malas.length) {
     carro = carro.filter(id => !malas.some(m => m.piezaId === id)); ctx.pintar();
@@ -220,24 +229,41 @@ const ESTADO = { pagada: ['chip--ok', 'Pagada'], cancelada: ['chip--error', 'Can
 const chip = e => h('span', { class: 'chip ' + (ESTADO[e]?.[0] || '') }, ESTADO[e]?.[1] || e);
 export function lista() {
   const l = [...(S?.ventas || [])].sort((a, b) => milis(b.creado) - milis(a.creado));
+  if (S.mes !== 'listo') return [h('p', { class: 'tenue', role: 'status' }, 'Cargando ventas…')];
   if (!l.length) return [vacio('receipt-text', 'Aún no hay ventas', 'Aquí aparecen las ventas de este mes.')];
   const grupos = new Map();
   for (const v of l) { if (!grupos.has(v.dia)) grupos.set(v.dia, []); grupos.get(v.dia).push(v); }
-  return [...grupos].flatMap(([dia, vs]) => [
+  const faltan = huecos(l, P.lista());
+  return [faltan.length > 0 && h('div', { class: 'aviso aviso--aviso aviso-red' }, icono('triangle-alert'), h('div', null, h('b', null, 'Folios sin venta'),
+    h('p', null, `${faltan.map(folioCorto).join(', ')}. Son ventas que no se guardaron.`),
+    ctx.esAdmin() && h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: ev => anularHuecos(faltan, ev.currentTarget) }, 'Anular'))),
+  ...[...grupos].flatMap(([dia, vs]) => [
     h('div', { class: 'dia-ventas' }, h('p', { class: 'rotulo' }, dia === diaDe() ? 'Hoy' : new Date(dia + 'T12:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
       h('span', { class: 'dinero' }, pesos(vs.reduce((a, v) => a + (v.estado === 'pagada' ? v.totalCent : 0), 0)))),
     h('section', { class: 'tarjeta tarjeta--lista' }, vs.map(v => h('button', { type: 'button', class: 'fila fila--caja', onclick: () => detalle(v) },
       h('div', { class: 'fila-texto' }, h('b', null, `${folioCorto(v.id)} · ${v.lineas.length ? v.lineas[0].desc + (v.lineas.length > 1 ? ` y ${v.lineas.length - 1} más` : '') : 'Folio sin venta'}`),
         h('span', null, `${hora(v.creado)} · ${CANALES[v.canal] || v.canal}`)),
       h('div', { class: 'fila-dato' }, h('span', { class: 'dinero' }, pesos(v.totalCent)), v.estado !== 'pagada' && chip(v.estado))))),
-  ]);
+  ])];
+}
+function anularHuecos(ids, btn) {
+  if (ctx.necesitaRed() || !confirm(`¿Anular ${ids.map(folioCorto).join(', ')}?\nQuedan en cero. Antes revisa que ningún celular tenga ventas “sin subir”.`)) return;
+  btn.disabled = true;
+  ids.forEach(anular);
+}
+const anular = id => P.guardarConPendiente(ctx.store, opsAnulada({ id, uid: ctx.store.uid(), dia: diaDe(), ahora: ctx.store.ahora() }), { tipo: 'Folio anulado', texto: `Folio ${folioCorto(id)} anulado` });
+
+// Renglones legibles de una venta que no se subió: qué piezas, cuánto y cómo pagaron.
+export function datosPendiente(p) {
+  const v = p.ops?.find(o => o.c === 'ventas')?.data;
+  return [...(v?.lineas || []).map(l => `${l.desc} · Talla ${l.talla} · ${pesos(l.finalCent)}`),
+    ...Object.entries(v?.pagos || {}).map(([k, c]) => `Pagó ${pesos(c)} en ${(METODOS[k] || k).toLowerCase()}`)];
 }
 function detalle(v) {
   const admin = ctx.esAdmin(), conCosto = v.lineas.length > 0 && v.lineas.every(l => l.costoCent > 0);
   const dato = (k, x) => h('div', null, h('dt', null, k), h('dd', null, x));
   hoja.abrir(`Venta ${folioCorto(v.id)}`, [
     h('p', { class: 'estado-venta' }, chip(v.estado), h('span', { class: 'tenue' }, hora(v.creado))),
-    v.estado === 'anulada' && h('p', null, 'Esta venta no se pudo guardar y su folio quedó en cero.'),
     v.cancelacion && h('div', { class: 'aviso aviso--error aviso-red' }, icono('ban'), h('p', null, 'Motivo: ' + v.cancelacion.motivo)),
     v.lineas.length > 0 && h('div', { class: 'ticket' }, v.lineas.map(l => renglon({ ...l, p: Inv.producto(l.productoId) })), sumas(v)),
     h('p', { class: 'rotulo rotulo--espacio' }, 'Datos'),
@@ -253,11 +279,11 @@ function cancelar(v) {
     e.preventDefault();
     const motivo = i.value.trim();
     if (btn.disabled || !revisarCampos(form, [[i, motivo.length >= 3 ? '' : 'Escribe por qué se cancela.']]) || ctx.necesitaRed()) return;
-    if (P.lista().some(p => p.clave === 'ventas/' + v.id)) return avisar('Esta venta todavía se está subiendo. Espera un momento.', true);
-    const turnoId = Caja.miCaja()?.turnoId || null;
+    if (P.lista().some(p => p.c === 'ventas' && p.id === v.id)) return avisar('Esta venta todavía se está subiendo. Espera un momento.', true);
+    const turnoId = Caja.miCaja()?.turnoId;
+    if (!turnoId) return avisar('Primero abre tu caja: la devolución se anota en el turno de hoy.', true);
     const devuelve = Object.entries(v.pagos).map(([k, c]) => `${pesos(c)} (${METODOS[k]})`).join(' y ');
-    if (!confirm(`¿Cancelar la venta ${folioCorto(v.id)}?\nDevuelve ${devuelve}.\nLas piezas regresan al inventario.${v.pagos.efectivo && !turnoId
-      ? '\n\nOJO: la caja de este celular está cerrada; el efectivo que devuelvas no saldrá en ningún corte.' : ''}\nEsto no se puede deshacer.`)) return;
+    if (!confirm(`¿Cancelar la venta ${folioCorto(v.id)}?\nDevuelve ${devuelve}.\nLas piezas regresan al inventario.\nEsto no se puede deshacer.`)) return;
     btn.disabled = true;
     try {
       await ctx.store.transaccion(async tx => {
@@ -274,7 +300,7 @@ function cancelar(v) {
 }
 
 // ===== Venta que el servidor no aceptó (pantalla Sin subir) =====
-// Su folio se llena con una venta anulada; con "Cobrar otra vez" las piezas que sigan disponibles vuelven al carrito.
+// El admin anula su folio si ya quedó saltado (si no, lo usa la siguiente venta). Con "Cobrar otra vez" las piezas que sigan disponibles vuelven al carrito.
 export async function resolver(p, otraVez, btn) {
   if (ctx.necesitaRed()) return;
   if (!otraVez && !confirm(`¿Anular el folio ${folioCorto(p.id)}?\nEsa venta NO quedó guardada: si ya te pagaron, devuelve el dinero.`)) return;
@@ -283,9 +309,10 @@ export async function resolver(p, otraVez, btn) {
     const [d, caja] = await Promise.all([ctx.store.getServidor('ventas', p.id), ctx.store.getServidor('cajas', p.id[0])]);
     if (d && d.opId === p.opId) { P.confirmar(p.clave); return avisar('Esa venta sí se había guardado.'); }
     const ids = (p.ops || []).filter(o => o.c === 'piezas').map(o => o.id);
-    if (d) P.confirmar(p.clave);   // ese folio ya lo ocupa otro registro: no hay nada que anular
-    else P.guardarConPendiente(ctx.store, opsAnulada({ id: p.id, ultimo: caja.ultimo, dia: diaDe() }), { tipo: 'Folio anulado', texto: `Folio ${folioCorto(p.id)} anulado` });
-    if (!otraVez) return avisar(`Folio ${folioCorto(p.id)} anulado`);
+    // Primero se guarda lo nuevo y luego se quita el aviso. Sin permiso de admin el hueco queda a la vista en Ventas.
+    if (!d && ctx.esAdmin() && Number(p.id.slice(2)) <= caja.ultimo) anular(p.id);
+    P.confirmar(p.clave);
+    if (!otraVez) return avisar('Listo, el aviso se quitó.');
     carro = [...new Set([...carro, ...ids.filter(id => Inv.piezaViva(id)?.estado === 'disponible')])].slice(0, MAX_LINEAS);
     ctx.ir('vender');
     avisar(carro.length ? 'Revisa la venta y vuelve a cobrar.' : 'Esas piezas ya no están disponibles. Elige otra o devuelve el dinero.', !carro.length);
