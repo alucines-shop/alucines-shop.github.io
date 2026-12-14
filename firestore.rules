@@ -105,6 +105,8 @@ service cloud.firestore {
     }
     function movNuevo(c, mov, id) {
       return getAfter(DOC(c, mov)).data.clienteId == id
+        // Solo un abono a cuenta o su cancelación mueve el saldo: el pago o la devolución de una venta no (su regla no revisa el saldo).
+        && (c == 'ventas' || getAfter(DOC(c, mov)).data.tipo in ['abono_cuenta', 'cancela_abono'])
         && (!exists(DOC(c, mov)) || (c == 'ventas' && get(DOC(c, mov)).data.estado != 'cancelada' && getAfter(DOC(c, mov)).data.estado == 'cancelada'));
     }
     function saldoCambia(cliente, delta, mov) {
@@ -146,7 +148,7 @@ service cloud.firestore {
     // Lo que no se paga queda a deber y lo que se paga de más queda a favor; sin clienta tiene que estar pagada completa.
     function cuentaCuadra(folio) {
       return d().get('clienteId', null) == null ? d().pagadoCent == d().totalCent
-        : d().clienteId is string && saldoCambia(d().clienteId, d().totalCent - d().pagadoCent, 'ventas/' + folio);
+        : d().clienteId is string && get(DOC('clientes', d().clienteId)).data.activo == true && saldoCambia(d().clienteId, d().totalCent - d().pagadoCent, 'ventas/' + folio);
     }
     // Cada método de pago tiene su abono (id <folio>-<método>) y cada cancelación su devolución (id <folio>-dev-<método>).
     function abonoDe(f, m) { return !(m in d().pagos) || existsAfter(DOC('abonos', f + '-' + m)); }
@@ -223,13 +225,13 @@ service cloud.firestore {
         && d().metodo in ['efectivo', 'transferencia', 'tarjeta'] && d().montoCent is int && d().montoCent > 0 && d().estado == 'ok' && d().cancelacion == null
         && txt('dia', 10) && txt('opId', 40) && d().montoCent <= 99999999999
         && d().turnoId is string && get(DOC('turnos', d().turnoId)).data.estado == 'abierto'
-        && ((d().tipo == 'pago_venta' && d().ventaId is string && id == d().ventaId + '-' + d().metodo && !exists(DOC('ventas', d().ventaId)) && getAfter(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent
+        && ((d().tipo == 'pago_venta' && d().get('clienteId', null) == null && d().ventaId is string && id == d().ventaId + '-' + d().metodo && !exists(DOC('ventas', d().ventaId)) && getAfter(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent
               && getAfter(DOC('ventas', d().ventaId)).data.turnoId == d().turnoId)
-            || (d().tipo == 'reembolso' && admin() && d().ventaId is string && id == d().ventaId + '-dev-' + d().metodo
+            || (d().tipo == 'reembolso' && admin() && d().get('clienteId', null) == null && d().ventaId is string && id == d().ventaId + '-dev-' + d().metodo
               && get(DOC('ventas', d().ventaId)).data.estado in ['pagada', 'credito'] && getAfter(DOC('ventas', d().ventaId)).data.estado == 'cancelada'
               && get(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent)
             // Sin guiones: no puede ocupar el id del pago de una venta ni el de una cancelación.
-            || (d().tipo == 'abono_cuenta' && id.matches('^[A-Za-z0-9]{20}$') && d().clienteId is string && d().montoCent <= 99999999
+            || (d().tipo == 'abono_cuenta' && id.matches('^[A-Za-z0-9]{20}$') && d().clienteId is string && d().montoCent <= 99999999 && get(DOC('clientes', d().clienteId)).data.activo == true
               && (get(DOC('turnos', d().turnoId)).data.uid == request.auth.uid || admin())
               && saldoCambia(d().clienteId, -d().montoCent, 'abonos/' + id))
             || (d().tipo == 'cancela_abono' && admin() && d().abonoId is string && id == d().abonoId + '-dev' && d().clienteId is string

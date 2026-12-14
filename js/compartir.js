@@ -2,6 +2,8 @@
 import { h, avisar } from './ui.js';
 import { icono } from './iconos.js';
 
+// Va en los mensajes a clientas con cuenta.
+export const PRIVACIDAD = 'Aviso de privacidad: https://alucines-shop.github.io/privacidad.html';
 // Sin teléfono, WhatsApp pregunta a quién mandarlo.
 export const enlaceWhatsApp = (tel, texto, txt = 'WhatsApp') => h('a', { class: 'btn btn--secundario', target: '_blank', rel: 'noopener noreferrer',
   href: `https://wa.me/${tel ? '52' + tel : ''}?text=${encodeURIComponent(texto)}` }, icono('message-circle'), txt);

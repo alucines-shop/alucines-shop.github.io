@@ -8,7 +8,7 @@ import { diaDe } from './fechas.js';
 import * as P from './pendientes.js';
 import * as Caja from './caja.js';
 import { METODOS, opsAbono, opsCancelaAbono, folioCorto } from './venta-paquete.js';
-import { enlaceWhatsApp } from './compartir.js';
+import { enlaceWhatsApp, PRIVACIDAD } from './compartir.js';
 
 const MAX_CENT = 99999999;
 let ctx, S, ficha = null;   // ficha: la clienta abierta { id, ventas, abonos, dejar, pintar }
@@ -16,7 +16,8 @@ const ver = { q: '' };
 
 export function escuchar(c) {
   ctx = c; S = { clientes: [] }; ficha = null;
-  ctx.store.listen('clientes', { donde: [['activo', '==', true]] }, l => { S.clientes = l; ficha?.pintar(); ctx.pintar(); }, e => console.warn(e));
+  // Una borrada vuelve a verse si al cancelar una venta suya le quedó saldo: se deja en ceros cancelando su abono.
+  ctx.store.listen('clientes', {}, l => { S.clientes = l.filter(c => c.activo || c.saldoCent); ficha?.pintar(); ctx.pintar(); }, e => console.warn(e));
 }
 export const clienta = id => S?.clientes.find(c => c.id === id) || null;
 export const nombre = id => clienta(id)?.nombre || 'Clienta borrada';
@@ -72,10 +73,11 @@ function abrirFicha(id) {
       h('div', { class: 'ficha-persona' }, iniciales(c.nombre), h('b', null, c.nombre), c.tel && h('span', { class: 'tenue' }, c.tel.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3')), c.notas && h('p', { class: 'tenue' }, c.notas)),
       h('div', { class: 'kpi kpi--destacado' + (s > 0 ? ' kpi--error' : s < 0 ? ' kpi--ok' : '') }, h('span', { class: 'kpi-titulo' }, icono('hand-coins', { tam: 16 }), s > 0 ? 'Te debe' : s < 0 ? 'A su favor' : 'Al corriente'),
         h('span', { class: 'kpi-valor dinero' }, pesos(Math.abs(s)))),
-      h('div', { class: 'grupo-btns boton-espacio' }, boton('primario', 'hand-coins', 'Abonar', () => abonar(clienta(id))), c.tel && enlaceWhatsApp(c.tel, texto)));
+      c.activo ? h('div', { class: 'grupo-btns boton-espacio' }, boton('primario', 'hand-coins', 'Abonar', () => abonar(clienta(id))), c.tel && enlaceWhatsApp(c.tel, texto))
+        : h('p', { class: 'nota' }, 'Ya se borró, pero le quedó saldo al cancelar una venta. Para dejarla en ceros, cancela su abono en el historial.'));
     if (f.ventas && f.abonos) historia.replaceChildren(...historial(c, f));
   }
-  hoja.abrir('Clienta', [arriba, historia], [
+  hoja.abrir('Clienta', [arriba, historia], clienta(id)?.activo === false ? [] : [
     ctx.esAdmin() && boton('peligro', 'trash-2', 'Borrar', () => borrar(clienta(id))),
     boton('secundario', 'pencil', 'Editar', () => formulario(clienta(id)))],
   () => { f.dejar.forEach(d => d()); if (ficha === f) ficha = null; });
@@ -149,7 +151,7 @@ function abonar(c) {
     const frase = queda > 0 ? `Te quedan ${pesos(queda)} por pagar.` : queda < 0 ? `Tienes ${pesos(-queda)} a tu favor.` : 'Tu cuenta quedó al corriente.';
     hoja.abrir('Abono guardado', [h('div', { class: 'vacio vacio--ancho' }, h('div', { class: 'vacio-ilustracion' }, icono('circle-check-big')), h('h3', null, pesos(montoCent)),
       h('p', null, `${c.nombre} ${textoSaldo(queda)}.`), !navigator.onLine && h('p', null, 'Sin conexión: se sube solo cuando vuelva el internet.'))],
-    [enlaceWhatsApp(c.tel, `Alucines Shop: recibimos tu abono de ${pesos(montoCent)}. ${frase} ¡Gracias!`, 'Avisarle'), boton('primario', 'check', 'Listo', () => abrirFicha(c.id))]);
+    [enlaceWhatsApp(c.tel, `Alucines Shop: recibimos tu abono de ${pesos(montoCent)}. ${frase} ¡Gracias!\n${PRIVACIDAD}`, 'Avisarle'), boton('primario', 'check', 'Listo', () => abrirFicha(c.id))]);
   });
 }
 // Admin, con internet: el dinero sale del turno de hoy y la deuda regresa.
@@ -170,7 +172,7 @@ function cancelarAbono(c, a) {
         if (!abono || ya) throw new Error('Este abono ya estaba cancelado.');
         opsCancelaAbono({ abono, motivo, turnoId, dia: diaDe(), ahora: ctx.store.ahora(), mas: ctx.store.mas }).forEach(o => tx.escribir(o));
       });
-      avisar('Abono cancelado.'); if (hoja.muestra(form)) abrirFicha(c.id);
+      avisar('Abono cancelado.'); if (hoja.muestra(form)) { if (c.activo) abrirFicha(c.id); else hoja.cerrar(); }
     } catch (e) { console.warn(e); avisar(e.message || 'No se pudo cancelar. Intenta otra vez.', true); btn.disabled = false; }
   }, 'ban', 'peligro');
 }
@@ -196,7 +198,7 @@ function formulario(c) {
     const nombre = iNombre.value.trim().replace(/\s+/g, ' '), tel = limpiarTel(iTel.value), debe = iDebe.value.trim() ? aCent(iDebe.value) : 0;
     if (!revisarCampos(form, [[iNombre, nombre ? '' : 'Escribe su nombre.'], [iTel, !iTel.value.trim() || tel.length === 10 ? '' : 'Deben ser 10 números.'],
       ...(conDeuda ? [[iDebe, debe == null || debe > MAX_CENT ? 'Revisa la cantidad: solo números.' : '']] : [])])) return;
-    const igual = S.clientes.find(x => x.id !== c?.id && sinAcentos(x.nombre) === sinAcentos(nombre));
+    const igual = S.clientes.find(x => x.activo && x.id !== c?.id && sinAcentos(x.nombre) === sinAcentos(nombre));
     if (igual && !confirm(`Ya hay una clienta llamada ${igual.nombre}. ¿Guardar de todos modos?`)) return;
     btn.disabled = true;
     const datos = { nombre, tel, notas: iNotas.value.trim() };
@@ -229,7 +231,7 @@ export function selector(idInput, inicial, alCambiar) {
   function pintar() {
     const c = actual(), q = input.value.trim().replace(/\s+/g, ' ');
     input.hidden = !!c;
-    const l = c || !q ? [] : S.clientes.filter(x => coincide(x, q)).sort(porNombre).slice(0, 5);
+    const l = c || !q ? [] : S.clientes.filter(x => x.activo && coincide(x, q)).sort(porNombre).slice(0, 5);
     abajo.replaceChildren(...(c ? [h('div', { class: 'elegida' }, iniciales(c.nombre), h('div', { class: 'fila-texto' }, h('b', null, c.nombre), h('span', null, textoSaldo(c.saldoCent))),
       h('button', { type: 'button', class: 'btn-icono', 'aria-label': `Quitar a ${c.nombre}`, onclick: () => { poner(null); input.focus(); } }, icono('x')))]
       : [...l.map(x => fila(x, () => poner(x.id))),

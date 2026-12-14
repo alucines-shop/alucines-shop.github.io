@@ -3,7 +3,7 @@ import { h, avisar } from './ui.js';
 import { icono } from './iconos.js';
 import { pesos } from './dinero.js';
 import { METODOS, folioCorto } from './venta-paquete.js';
-import { enlaceWhatsApp, compartirImagen, imprimir, cargarLogo, aUnTono, lienzo, renglones } from './compartir.js';
+import { enlaceWhatsApp, PRIVACIDAD, compartirImagen, imprimir, cargarLogo, aUnTono, lienzo, renglones } from './compartir.js';
 
 const fecha = v => new Date(v.creado?.toMillis ? v.creado.toMillis() : v.creado || Date.now()).toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' });
 // Lo mismo en la imagen y en el texto: [concepto, monto]
@@ -20,7 +20,7 @@ function cuentas(v, saldo) {
 }
 export const textoTicket = (v, saldo) => ['*Alucines Shop*', `Ticket ${folioCorto(v.id)} · ${fecha(v)}`, '',
   ...v.lineas.map(l => `${l.desc} · talla ${l.talla}: ${pesos(l.precioCent)}`), '',
-  ...cuentas(v, saldo).map(([k, c]) => k === 'TOTAL' ? `*Total: ${c}*` : `${k}: ${c}`), '', '¡Gracias por tu compra!'].join('\n');
+  ...cuentas(v, saldo).map(([k, c]) => k === 'TOTAL' ? `*Total: ${c}*` : `${k}: ${c}`), '', '¡Gracias por tu compra!', ...(v.clienteId ? [PRIVACIDAD] : [])].join('\n');
 
 export async function dibujarTicket(v, saldo, unTono = false) {
   const logo = await cargarLogo(), W = 576, M = 24, ancho = W - 2 * M;
