@@ -67,7 +67,7 @@ export function guardarConPendiente(store, ops, { tipo, texto = '' }) {
   if (doc.c !== 'fotos') doc.data = { ...doc.data, opId };   // fotos tiene campos exactos en sus reglas
   const clave = `${doc.c}/${doc.id}#${opId}`;   // con opId: otra operación con el mismo folio no borra el aviso de esta
   cambiar(p => { p[clave] = { clave, tipo, texto: String(texto).slice(0, 80), c: doc.c, id: doc.id, uid, opId, desde: Date.now(),
-    estado: 'pendiente', ops: plano(ops.map(({ t, c, id, data }) => ({ t, c, id, data }))) }; });
+    estado: 'pendiente', ops: plano(ops.map(({ t, c, id, data }) => ({ t, c, id, data: c === 'clientes' ? {} : data }))) }; });   // nunca nombres ni teléfonos
   store.commit(ops).then(() => confirmar(clave), e => conflicto(clave, e?.code === 'permission-denied'
     ? 'El servidor no lo aceptó (¿alguien más vendió esa pieza?)' : 'No se pudo guardar'));
   return clave;

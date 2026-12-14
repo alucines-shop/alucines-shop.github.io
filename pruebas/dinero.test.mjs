@@ -21,5 +21,6 @@ assert.deepEqual(corteCaja(50000, [{ tipo: 'entrada', montoCent: 10000 }, { tipo
 const ab = (tipo, metodo, montoCent, estado = 'ok') => ({ tipo, metodo, montoCent, estado });
 assert.deepEqual(corteCaja(1000, [], [ab('pago_venta', 'efectivo', 500), ab('reembolso', 'efectivo', 200), ab('pago_venta', 'tarjeta', 900), ab('reembolso', 'transferencia', 50), ab('pago_venta', 'efectivo', 7, 'cancelado')]),
   { entradasCent: 0, salidasCent: 0, ventasEfectivoCent: 500, reembolsosEfectivoCent: 200, esperadoCent: 1300, tarjetaCent: 900, transferenciaCent: -50 });
+assert.equal(corteCaja(0, [], [ab('abono_cuenta', 'efectivo', 900), ab('cancela_abono', 'efectivo', 400)]).esperadoCent, 500);
 assert.equal(corteCaja(0, []).esperadoCent, 0);
 console.log('dinero y fechas: todo bien');

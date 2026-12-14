@@ -1,6 +1,7 @@
 rules_version = '2';
 // Alucines - reglas propuestas por Seguridad de apps (2026-12-09), revisión del esqueleto (commit 4c92ad8) + P3: solo admin lee todos los miembros.
 // 2026-12-11 (T4 inventario): productos con campos y foto limitados y papelera solo admin; piezas con estados válidos,
+// 2026-12-13 (T8b): clientas con un solo saldo (+ debe, − a favor) que solo se mueve con su venta o su abono; abonos con id fijo y obligatorios.
 // dañada/perdida solo admin y sin cambiar de producto/código/talla; movimientos con fecha del servidor, cant acotada y merma solo admin.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -66,10 +67,10 @@ service cloud.firestore {
 
     // productos ya no entra en la regla general: tiene la suya (abajo).
     match /tiendas/alucines/{col}/{id} {
-      allow read: if miembro() && (col == 'ajustes' || col in ['compras', 'clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos']);
-      allow create: if miembro() && col in ['compras', 'clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'] && firmaAlCrear() && textosCortos() && montosOk();
-      allow update: if miembro() && col in ['compras', 'clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'] && firmaAlCambiar() && textosCortos() && montosOk();
-      allow delete: if admin() && col in ['clientes', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'];
+      allow read: if miembro() && (col == 'ajustes' || col in ['compras', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos']);
+      allow create: if miembro() && col in ['compras', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'] && firmaAlCrear() && textosCortos() && montosOk();
+      allow update: if miembro() && col in ['compras', 'apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'] && firmaAlCambiar() && textosCortos() && montosOk();
+      allow delete: if admin() && col in ['apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'];
     }
 
     // Productos (T4): solo los campos que escribe js/inventario.js, textos cortos, foto mini JPEG (como esFotoMini de js/fotos.js)
@@ -93,15 +94,45 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
-    // Ventas (T8a): solo pagadas completas, o anuladas (folio en cero de una venta que el servidor no aceptó). No se borran ni se cambian:
+    // Clientas (T8b): saldoCent es UN número (+ debe, − a favor). Solo cambia junto con un movimiento nuevo de esa clienta (ultimoMov):
+    // la regla de ese movimiento (venta o abono) comprueba que el saldo se mueva exactamente lo suyo. inicialCent = lo que debía antes de la app.
+    function clienteOk() {
+      return d().keys().hasOnly(['nombre', 'tel', 'notas', 'inicialCent', 'saldoCent', 'ultimoMov', 'movDia', 'activo', 'dia', 'opId',
+          'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60
+        && d().tel is string && d().tel.matches('^([0-9]{10})?$') && d().notas is string && d().notas.size() <= 200
+        && d().saldoCent is int && d().activo is bool && txt('dia', 10) && txt('opId', 40) && (d().movDia == null || txt('movDia', 10));
+    }
+    function movNuevo(c, mov, id) {
+      return getAfter(DOC(c, mov)).data.clienteId == id
+        && (!exists(DOC(c, mov)) || (c == 'ventas' && get(DOC(c, mov)).data.estado != 'cancelada' && getAfter(DOC(c, mov)).data.estado == 'cancelada'));
+    }
+    function saldoCambia(cliente, delta, mov) {
+      return getAfter(DOC('clientes', cliente)).data.saldoCent == get(DOC('clientes', cliente)).data.saldoCent + delta
+        && (delta == 0 || getAfter(DOC('clientes', cliente)).data.ultimoMov == mov);
+    }
+    match /tiendas/alucines/clientes/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && firmaAlCrear() && clienteOk() && d().activo == true && d().ultimoMov == null
+        && cent(d().inicialCent) && d().inicialCent <= 99999999 && d().saldoCent == d().inicialCent && (d().inicialCent == 0 || admin());
+      allow update: if miembro() && firmaAlCambiar() && clienteOk() && igual('inicialCent')
+        && ((igual('saldoCent') && igual('ultimoMov') && igual('movDia')
+              && (igual('activo') || (admin() && d().saldoCent == 0)))
+          || (cambia(['saldoCent', 'ultimoMov', 'movDia', 'actualizado', 'actualizadoPor'])
+              && d().ultimoMov is string && d().ultimoMov.matches('^(ventas|abonos)/[A-Za-z0-9-]{1,50}$')
+              && movNuevo(d().ultimoMov.split('/')[0], d().ultimoMov.split('/')[1], id)));
+      allow delete: if false;
+    }
+
+    // Ventas (T8a/T8b): pagadas, a cuenta de una clienta, o anuladas (folio en cero de una venta que el servidor no aceptó). No se borran ni se cambian:
     // lo único que se puede es cancelarlas (admin). La pantalla no puede mentir en el total; cada pieza la cuida su propia regla.
     function ventaCampos() {
       return d().keys().hasOnly(['serie', 'numero', 'tipo', 'canal', 'lineas', 'subtotalCent', 'descuentoCent', 'totalCent', 'costoCent', 'pagadoCent', 'pagos',
-          'turnoId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
-        && d().creado == request.time && d().tipo == 'contado' && d().canal in ['tienda', 'instagram', 'whatsapp', 'facebook', 'otro']
+          'turnoId', 'clienteId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().creado == request.time && d().tipo == (d().pagadoCent < d().totalCent ? 'credito' : 'contado') && d().canal in ['tienda', 'instagram', 'whatsapp', 'facebook', 'otro']
         && d().dia is string && d().dia.size() == 10 && txt('opId', 40) && (d().turnoId == null || (d().turnoId is string && d().turnoId.size() <= 40))
         && cent(d().subtotalCent) && cent(d().descuentoCent) && cent(d().costoCent) && d().lineas is list
-        && d().totalCent == d().subtotalCent - d().descuentoCent && d().pagadoCent == d().totalCent;
+        && d().totalCent == d().subtotalCent - d().descuentoCent && cent(d().pagadoCent);
     }
     function motivoOk(c) {
       return c.keys().hasOnly(['motivo', 'uid', 'fecha']) && c.uid == request.auth.uid && c.fecha == request.time
@@ -110,23 +141,35 @@ service cloud.firestore {
     function pagosSuman(p) {
       return p.keys().hasOnly(['efectivo', 'transferencia', 'tarjeta'])
         && cent(p.get('efectivo', 0)) && cent(p.get('transferencia', 0)) && cent(p.get('tarjeta', 0))
-        && p.get('efectivo', 0) + p.get('transferencia', 0) + p.get('tarjeta', 0) == d().totalCent;
+        && p.get('efectivo', 0) + p.get('transferencia', 0) + p.get('tarjeta', 0) == d().pagadoCent;
     }
+    // Lo que no se paga queda a deber y lo que se paga de más queda a favor; sin clienta tiene que estar pagada completa.
+    function cuentaCuadra(folio) {
+      return d().get('clienteId', null) == null ? d().pagadoCent == d().totalCent
+        : d().clienteId is string && saldoCambia(d().clienteId, d().totalCent - d().pagadoCent, 'ventas/' + folio);
+    }
+    // Cada método de pago tiene su abono (id <folio>-<método>) y cada cancelación su devolución (id <folio>-dev-<método>).
+    function abonoDe(f, m) { return !(m in d().pagos) || existsAfter(DOC('abonos', f + '-' + m)); }
+    function devDe(f, m) { return !(m in resource.data.pagos) || existsAfter(DOC('abonos', f + '-dev-' + m)); }
     match /tiendas/alucines/ventas/{folio} {
       allow read: if miembro();
       allow create: if miembro() && firmaAlCrear() && ventaCampos() && pagosSuman(d().pagos)
         && folio.matches('^[A-Z]-[0-9]{6}$') && d().serie == folio.split('-')[0] && d().numero == int(folio.split('-')[1])
         && (get(DOC('cajas', d().serie)).data.uid == request.auth.uid || admin())
         // El folio adelanta la caja (puede saltar los que el servidor rechazó); los saltados solo los llena el admin con una anulada.
-        && ((d().estado == 'pagada' && d().cancelacion == null && d().lineas.size() >= 1 && d().lineas.size() <= 30 && d().totalCent > 0
+        && ((d().estado == (d().pagadoCent < d().totalCent ? 'credito' : 'pagada') && d().cancelacion == null && cuentaCuadra(folio)
+              && abonoDe(folio, 'efectivo') && abonoDe(folio, 'transferencia') && abonoDe(folio, 'tarjeta') && d().lineas.size() >= 1 && d().lineas.size() <= 30 && d().totalCent > 0
               && d().turnoId is string && d().turnoId == get(DOC('cajas', d().serie)).data.turnoId
               && d().numero > get(DOC('cajas', d().serie)).data.ultimo && d().numero <= get(DOC('cajas', d().serie)).data.ultimo + 50
               && getAfter(DOC('cajas', d().serie)).data.ultimo == d().numero)
             || (d().estado == 'anulada' && admin() && motivoOk(d().cancelacion) && d().lineas.size() == 0 && d().turnoId == null
-              && d().subtotalCent == 0 && d().costoCent == 0 && d().totalCent == 0 && d().numero > 0 && d().numero <= get(DOC('cajas', d().serie)).data.ultimo));
+              && d().subtotalCent == 0 && d().costoCent == 0 && d().totalCent == 0 && d().pagadoCent == 0 && d().get('clienteId', null) == null && d().numero > 0 && d().numero <= get(DOC('cajas', d().serie)).data.ultimo));
       allow update: if admin() && firmaAlCambiar() && cambia(['estado', 'cancelacion', 'actualizado', 'actualizadoPor'])
-        && resource.data.estado == 'pagada' && d().estado == 'cancelada'
-        && motivoOk(d().cancelacion);
+        && resource.data.estado in ['pagada', 'credito'] && d().estado == 'cancelada'
+        && motivoOk(d().cancelacion)
+        && devDe(folio, 'efectivo') && devDe(folio, 'transferencia') && devDe(folio, 'tarjeta')
+        && (resource.data.get('clienteId', null) == null
+            || saldoCambia(resource.data.clienteId, resource.data.pagadoCent - resource.data.totalCent, 'ventas/' + folio));
       allow delete: if false;
     }
     function cajaTextos() { return d().nombre is string && d().nombre.size() <= 40 && d().dispositivo is string && d().dispositivo.size() <= 40; }
@@ -171,18 +214,28 @@ service cloud.firestore {
           || (resource.data.estado != 'vendida' && d().estado != 'vendida') );
       allow delete: if admin() && resource.data.estado != 'vendida';
     }
-    // Abonos (T8a): el pago de una venta nace junto con ella y la devolución junto con su cancelación; después no se tocan.
+    // Abonos: el pago de una venta nace junto con ella y la devolución junto con su cancelación; el abono a cuenta (T8b) baja el saldo
+    // de su clienta y cancelarlo (admin) lo regresa. Después no se tocan.
     match /tiendas/alucines/abonos/{id} {
       allow read: if miembro();
       allow create: if miembro() && firmaAlCrear() && d().creado == request.time
-        && d().keys().hasOnly(['tipo', 'ventaId', 'metodo', 'montoCent', 'turnoId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().keys().hasOnly(['tipo', 'ventaId', 'clienteId', 'abonoId', 'metodo', 'montoCent', 'turnoId', 'estado', 'cancelacion', 'dia', 'opId', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
         && d().metodo in ['efectivo', 'transferencia', 'tarjeta'] && d().montoCent is int && d().montoCent > 0 && d().estado == 'ok' && d().cancelacion == null
-        && txt('dia', 10) && txt('opId', 40) && d().ventaId is string
+        && txt('dia', 10) && txt('opId', 40) && d().montoCent <= 99999999999
         && d().turnoId is string && get(DOC('turnos', d().turnoId)).data.estado == 'abierto'
-        && ((d().tipo == 'pago_venta' && !exists(DOC('ventas', d().ventaId)) && getAfter(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent
+        && ((d().tipo == 'pago_venta' && d().ventaId is string && id == d().ventaId + '-' + d().metodo && !exists(DOC('ventas', d().ventaId)) && getAfter(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent
               && getAfter(DOC('ventas', d().ventaId)).data.turnoId == d().turnoId)
-            || (d().tipo == 'reembolso' && admin() && get(DOC('ventas', d().ventaId)).data.estado == 'pagada' && getAfter(DOC('ventas', d().ventaId)).data.estado == 'cancelada'
-              && get(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent));
+            || (d().tipo == 'reembolso' && admin() && d().ventaId is string && id == d().ventaId + '-dev-' + d().metodo
+              && get(DOC('ventas', d().ventaId)).data.estado in ['pagada', 'credito'] && getAfter(DOC('ventas', d().ventaId)).data.estado == 'cancelada'
+              && get(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent)
+            // Sin guiones: no puede ocupar el id del pago de una venta ni el de una cancelación.
+            || (d().tipo == 'abono_cuenta' && id.matches('^[A-Za-z0-9]{6,40}$') && d().clienteId is string && d().montoCent <= 99999999
+              && (get(DOC('turnos', d().turnoId)).data.uid == request.auth.uid || admin())
+              && saldoCambia(d().clienteId, -d().montoCent, 'abonos/' + id))
+            || (d().tipo == 'cancela_abono' && admin() && d().abonoId is string && id == d().abonoId + '-dev' && d().clienteId is string
+              && get(DOC('abonos', d().abonoId)).data.tipo == 'abono_cuenta' && get(DOC('abonos', d().abonoId)).data.clienteId == d().clienteId
+              && get(DOC('abonos', d().abonoId)).data.metodo == d().metodo && get(DOC('abonos', d().abonoId)).data.montoCent == d().montoCent
+              && saldoCambia(d().clienteId, d().montoCent, 'abonos/' + id)));
       allow update, delete: if false;
     }
     match /tiendas/alucines/mkt_ventas/{id} {

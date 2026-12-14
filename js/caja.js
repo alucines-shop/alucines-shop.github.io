@@ -82,7 +82,7 @@ function abierta(c, t) {
       h('span', { class: 'kpi-titulo' }, icono('banknote', { tam: 16 }), 'Debe haber en efectivo'),
       h('span', { class: 'kpi-valor dinero' }, pesos(r.esperadoCent)),
       h('span', { class: 'kpi-pie' }, `Caja ${c.serie} · abierta ${hora(t.abiertoEl)}`)),
-    h('dl', { class: 'datos datos--caja' }, dato('Empezaste con', pesos(t.fondoCent)), dato('Ventas en efectivo', pesos(r.ventasEfectivoCent)),
+    h('dl', { class: 'datos datos--caja' }, dato('Empezaste con', pesos(t.fondoCent)), dato('Cobrado en efectivo', pesos(r.ventasEfectivoCent)),
       dato('Entradas', pesos(r.entradasCent)), dato('Salidas', pesos(r.salidasCent)), r.reembolsosEfectivoCent > 0 && dato('Devoluciones', pesos(r.reembolsosEfectivoCent))),
     otrosPagos(r) && h('p', { class: 'tenue otros-pagos' }, otrosPagos(r)),
     h('div', { class: 'grupo-btns' },

@@ -53,6 +53,10 @@ export function tallasDe(p) {
 export const activos = () => S.productos.filter(p => p.activo !== false)
   .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
 export const piezaViva = id => S.piezas.find(x => x.id === id);
+// [{ x: pieza, p: producto }] de lo que está en la tienda, en el orden del inventario (para etiquetas y conteo).
+export const piezasEnTienda = (conApartadas = false) => activos().flatMap(p => [...tallasDe(p).values()].flatMap(t => t.piezas)
+  .filter(x => x.estado === 'disponible' || (conApartadas && x.estado === 'apartada')).map(x => ({ x, p })));
+export const porCodigo = codigo => piezasEnTienda(true).filter(({ x }) => x.codigo === codigo);
 export const producto = id => S.productos.find(p => p.id === id);
 export function coincide(p, texto) {
   const q = sinAcentos(texto).trim();
@@ -139,6 +143,7 @@ function abrirProducto(p) {
       admin && dato('Ganancia por pieza', costo == null ? '—' : pesos(p.precioCent - costo))),
     admin && piezas.some(x => x.estado === 'disponible') && quitarPieza(p, tallas),
   ], [
+    disponibles(p) > 0 && h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => ctx.verEtiquetas(p) }, icono('tag'), 'Etiquetas'),
     admin && h('button', { type: 'button', class: 'btn btn--peligro', onclick: () => aPapelera(p) }, icono('trash-2'), 'Papelera'),
     h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => formulario(p) }, icono('pencil'), 'Editar'),
   ]);

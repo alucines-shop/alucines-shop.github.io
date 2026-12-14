@@ -2,6 +2,15 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.9.0 — 2026-12-13 (clientas, etiquetas con QR y ticket)
+- Clientas: Te deben / Al corriente, ficha con su saldo, historial, abonos y mensaje por WhatsApp. Un solo saldo por persona: si abona de más queda a favor y se usa en su siguiente compra a cuenta. Al dar de alta, el admin puede anotar lo que ya debía.
+- Cobrar: elegir o agregar a la clienta, dejar todo o una parte a cuenta, y dejar el cambio a su favor. Al cancelar la venta su cuenta queda como antes.
+- Admin: cancelar un abono mal capturado (con motivo) y borrar los datos de una clienta en ceros.
+- Etiquetas de 50×30 mm con logo, marca, modelo, talla, precio y QR; en hoja carta o etiquetadora. Más → Etiquetas o desde cada producto.
+- Escanear al vender (cámara o lector USB) y Más → Contar inventario.
+- Ticket por WhatsApp, como imagen o impreso, al cobrar y desde la lista de ventas.
+- Reglas: el saldo de una clienta solo cambia junto con su venta o su abono y por la cantidad exacta; cada pago lleva su abono obligatorio.
+
 ## 0.8.0 — 2026-12-11 (T8a ventas)
 - Vender: buscar, elegir talla, descuento en pesos o porcentaje, efectivo (con cambio), transferencia, tarjeta o pago dividido. Funciona sin internet.
 - Cada venta lleva folio de su caja (A-1, A-2…), saca las piezas del inventario y suma el efectivo a la caja.

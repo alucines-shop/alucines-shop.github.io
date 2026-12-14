@@ -13,6 +13,9 @@ import { $, $$, h, avisar, revisarCampos, hoja } from './ui.js';
 import * as Inv from './inventario.js';
 import * as Caja from './caja.js';
 import * as Ventas from './ventas.js';
+import * as Clientas from './clientas.js';
+import * as Etiquetas from './etiquetas.js';
+import * as Conteo from './conteo.js';
 
 // Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
 if (window.top !== window.self) { document.body.hidden = true; throw new Error('La app no se abre dentro de otra página.'); }
@@ -175,6 +178,7 @@ async function salir() {
     limpio = await store.salir(true);
   }
   if (!limpio) alert('Saliste, pero la app sigue abierta en otra pestaña o ventana. Ciérrala para que no quede ninguna copia de los datos en este aparato.');
+  Conteo.borrar();
   if (!DEMO) location.reload();
 }
 
@@ -191,7 +195,9 @@ function entrarApp() {
       store.listen('solicitudes', null, l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
       store.listen('miembros', null, l => { S.miembros = l; pintar(); }, e => console.warn(e));
     }
-    Inv.escuchar({ store, esAdmin, pintar, necesitaRed });
+    Inv.escuchar({ store, esAdmin, pintar, necesitaRed, verEtiquetas: p => { hoja.cerrar(); Etiquetas.elegir(p); abrir('etiquetas'); } });
+    Clientas.escuchar({ store, esAdmin, pintar, necesitaRed, verVenta: Ventas.detalle });
+    Etiquetas.escuchar({ pintar }); Conteo.escuchar({ pintar });
     Caja.escuchar({ store, esAdmin, pintar, necesitaRed });
     Ventas.escuchar({ store, esAdmin, pintar, necesitaRed, abrir, ir: t => { subvista = null; ir(t); } });
     if (navigator.onLine) P.revisarAlAbrir(store).catch(e => console.warn(e));
@@ -208,7 +214,7 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas' };
+const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', etiquetas: 'Etiquetas', conteo: 'Contar inventario' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -260,13 +266,14 @@ function pronto(ico, txt) {
     h('div', { class: 'vacio-ilustracion' }, icono(ico)), h('h3', null, 'Muy pronto'), h('p', null, txt))];
 }
 const abrirVentas = () => { abrir('ventas'); Ventas.cargarMes(); };
+const volver = () => h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver');
 const abrir = sv => { subvista = sv; pintar(); window.scrollTo(0, 0); };
 
 const VISTAS = {
   inicio() {
     const nombre = (miembro.nombre || yo.nombre || '').split(' ')[0];
     const fecha = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
-    const n = S.solicitudes.length, v = Ventas.resumen();
+    const n = S.solicitudes.length, v = Ventas.resumen(), deben = Clientas.deudores();
     return [
       h('div', { class: 'encabezado' }, h('div', null,
         h('h1', { class: 'saludo' }, `Hola${nombre ? ', ' + nombre : ''}`),
@@ -281,7 +288,7 @@ const VISTAS = {
         kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrirVentas() }),
         esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancia', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
           pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes', tipo: 'ok', onclick: Ventas.cargarMes }),
-        kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(0), pie: '0 clientas', tipo: 'error', onclick: () => ir('clientas') }),
+        kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(deben.cent), pie: deben.n === 1 ? '1 clienta' : `${deben.n} clientas`, tipo: 'error', onclick: () => ir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
         kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
         kpi({ ico: 'hourglass', tit: 'Por liberar ML / Amazon', valor: pesos(0), pie: 'Esperan depósito', tipo: 'info ancho' }),
@@ -297,13 +304,17 @@ const VISTAS = {
   caja: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Caja.vista()],
   vender: Ventas.vista,
   ventas: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'), ...Ventas.lista()],
-  clientas: () => pronto('users', 'Aquí verás a tus clientas: a la izquierda las que te deben y a la derecha las que están al corriente.'),
+  clientas: Clientas.vista,
+  etiquetas: () => [volver(), ...Etiquetas.vista()],
+  conteo: () => [volver(), ...Conteo.vista()],
   mas() {
     const m = (ico, tit, sub) => menu(ico, tit, sub, () => avisar('Este apartado viene muy pronto.'));
     const n = S.solicitudes.length;
     return [
       h('div', { class: 'mosaicos' },
         menu('calculator', 'Caja', Caja.resumenMenu(), () => abrir('caja')),
+        menu('tag', 'Etiquetas', 'Con código QR', () => { Etiquetas.elegir(null); abrir('etiquetas'); }),
+        menu('list-checks', 'Contar inventario', 'Escaneando etiquetas', () => abrir('conteo')),
         m('plane-landing', 'Compras EE. UU.', 'Costo real por pieza'),
         m('truck', 'Envíos', 'Por empacar y enviados'),
         m('wallet', 'Gastos', 'Renta, empaque, publicidad'),
@@ -361,10 +372,11 @@ const VISTAS = {
     const hora = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     const filas = l.map(p => {
       const conf = p.estado === 'conflicto';
-      return h('div', { class: 'fila' },
+      return h('div', { class: 'fila fila--caja' },
         icono(conf ? 'triangle-alert' : 'cloud-sync', { clase: conf ? 'texto-error' : 'texto-aviso' }),
         h('div', { class: 'fila-texto' }, h('b', null, p.texto || p.tipo), h('span', null, conf ? `${p.motivo} · ${hora(p.desde)}` : `Guardado en el celular · ${hora(p.desde)}`),
           conf && p.c === 'ventas' && Ventas.datosPendiente(p).map(t => h('span', null, t)),
+          conf && p.c === 'abonos' && h('span', null, `Clienta: ${Clientas.nombre(p.ops?.[0]?.data.clienteId)}`),
           // shortcut: los datos se muestran tal cual (texto) para volver a capturarlos; las ventas tienen sus propios botones.
           conf && p.ops?.length && h('details', { class: 'tecnico' }, h('summary', null, 'Datos para volver a capturarlo'),
             h('pre', null, p.ops.map(o => `${o.c} ${o.id}\n` + Object.entries(o.data || {}).map(([k, v]) => `  ${k.replace(/Cent$/, '')}: ${typeof v === 'object' ? JSON.stringify(v, enPesos) : enPesos(k, v)}`).join('\n')).join('\n\n')))),

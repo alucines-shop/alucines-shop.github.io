@@ -141,6 +141,7 @@ async function firebaseStore(cfg) {
     },
     // Lee directo del servidor (no de la copia del celular). Sin internet falla.
     async getServidor(c, id) { const s = await F.getDocFromServer(ref(c, id)); return s.exists() ? { id: s.id, ...s.data() } : null; },
+    mas: n => F.increment(n),   // sumar en el servidor: dos celulares sin internet no se pisan el saldo
     esperarSubida: () => F.waitForPendingWrites(db),
     ahora: () => F.serverTimestamp(),
   };
@@ -195,7 +196,7 @@ function demoStore(como, simular) {
       for (const o of ops) {
         data[o.c] = data[o.c] || {};
         if (o.t === 'del') delete data[o.c][o.id];
-        else if (o.t === 'update' || o.t === 'merge') data[o.c][o.id] = { ...(data[o.c][o.id] || {}), ...o.data };
+        else if (o.t === 'update' || o.t === 'merge') data[o.c][o.id] = aplicar(data[o.c][o.id] || {}, o.data);
         else data[o.c][o.id] = { ...o.data, creado: new Date(), creadoPor: usuario?.uid };
         touched.add(o.c);
       }
@@ -213,10 +214,15 @@ function demoStore(como, simular) {
       await this.commit(ops); return r;
     },
     async getServidor(c, id) { if (simular === 'sinred') throw sinRed(); return (data[c] || {})[id] ? { id, ...data[c][id] } : null; },
+    mas: n => new Mas(n),
     esperarSubida: () => simular === 'sinred' ? new Promise(() => {}) : Promise.resolve(),
     ahora: () => new Date(),
   };
 }
+
+// Suma en memoria: lo mismo que hace increment en Firestore.
+class Mas { constructor(n) { this.n = n; } }
+const aplicar = (antes, cambio) => ({ ...antes, ...Object.fromEntries(Object.entries(cambio).map(([k, v]) => [k, v instanceof Mas ? (antes[k] || 0) + v.n : v])) });
 
 // Filtros de listen en memoria (mismos que Firestore para ==, !=, <, <=, >, >=, in).
 function filtrar(l, filtros) {
@@ -249,5 +255,9 @@ function seed(como) {
     productos[pid] = { tipo, marca, modelo, color, precioCent, fotoMini: null, activo: true, creadoPor: 'demo-admin' };
     tallas.forEach((talla, j) => { piezas[`${pid}-${j}`] = { productoId: pid, codigo: `AL-DEMO${i}${j}`, talla, color, costoCent: Math.round(precioCent * 0.45), estado: j === 3 ? 'apartada' : 'disponible', creadoPor: 'demo-admin' }; });
   });
-  return { miembros, solicitudes, ajustes: {}, productos, piezas };
+  const clientes = {};
+  [['Karla Méndez', '2481112233', 289000], ['Fernanda Ríos', '', 169000], ['Ana Lucía Pérez', '2489998877', -35000], ['Marisol Cruz', '', 0]].forEach(([nombre, tel, saldoCent], i) => {
+    clientes['demoC' + i] = { nombre, tel, notas: '', inicialCent: Math.max(0, saldoCent), saldoCent, ultimoMov: null, movDia: null, activo: true, dia: '2026-12-01', creadoPor: 'demo-admin' };
+  });
+  return { miembros, solicitudes, ajustes: {}, productos, piezas, clientes };
 }

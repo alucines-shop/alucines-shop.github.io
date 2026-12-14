@@ -1,4 +1,4 @@
-// Vender y lista de ventas (T8a): por ahora solo ventas pagadas completas. El crédito y los abonos llegan con Clientas.
+// Vender y lista de ventas (T8a/T8b): pagadas, o a cuenta de una clienta.
 // No hay contadores: lo vendido y la ganancia se suman de las ventas, así nunca se descuadran.
 import { h, avisar, revisarCampos, hoja } from './ui.js';
 import { icono } from './iconos.js';
@@ -7,6 +7,9 @@ import { diaDe, mesDe } from './fechas.js';
 import * as P from './pendientes.js';
 import * as Inv from './inventario.js';
 import * as Caja from './caja.js';
+import * as Clientas from './clientas.js';
+import { escanear } from './escaner.js';
+import { botonesTicket } from './ticket.js';
 import { METODOS, CANALES, MAX_LINEAS, siguienteFolio, folioCorto, sumar, opsVenta, opsAnulada, opsCancelar, huecos } from './venta-paquete.js';
 
 let ctx, S, rehacer = null, carro = [];   // carro: ids de piezas; precio y datos se leen siempre del inventario
@@ -27,10 +30,11 @@ export function cargarMes() {
   ctx.pintar();
 }
 
+const vale = v => v.estado === 'pagada' || v.estado === 'credito';   // lo vendido a cuenta también es venta
 // Para Inicio. La ganancia solo cuenta piezas con costo capturado.
 export function resumen() {
   const hoy = diaDe(), mes = mesDe(), r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0, mes: S?.mes };
-  for (const v of S?.ventas || []) if (v.estado === 'pagada') {
+  for (const v of S?.ventas || []) if (vale(v)) {
     if (v.dia === hoy) { r.hoyCent += v.totalCent; r.hoyPiezas += v.lineas.length; }
     if (v.dia.startsWith(mes)) for (const l of v.lineas) { if (l.costoCent > 0) r.gananciaCent += l.finalCent - l.costoCent; else r.sinCosto++; }
   }
@@ -61,6 +65,16 @@ function agregar(p, talla) {
   carro.push(x.id); hoja.cerrar(); ctx.pintar();
   document.querySelector('.barra-carrito')?.focus({ preventScroll: true });   // un aviso taparía la barra; así el lector de pantalla dice cuántas van
 }
+// Etiqueta escaneada (cámara) o código tecleado / lector USB en el buscador.
+function agregarCodigo(codigo) {
+  const l = Inv.porCodigo(codigo), z = l.find(({ x }) => x.estado === 'disponible' && !carro.includes(x.id)), de = z || l[0];
+  if (!de) return { ok: false, txt: `${codigo}: no está disponible en el inventario.` };
+  const txt = `${de.p.marca} ${de.p.modelo}, talla ${de.x.talla}`;
+  if (!z) return { ok: false, txt: carro.includes(de.x.id) ? `Ya está en la venta: ${txt}` : `Está apartada: ${txt}` };
+  if (carro.length >= MAX_LINEAS) return { ok: false, txt: `Máximo ${MAX_LINEAS} piezas por venta.` };
+  carro.push(z.x.id); ctx.pintar();
+  return { ok: true, txt: `Agregada: ${txt} · ${pesos(z.p.precioCent)}` };
+}
 function elegirTalla(p) {
   const libres = [...Inv.tallasDe(p)].map(([t, n]) => [t, n.piezas.filter(x => x.estado === 'disponible' && !carro.includes(x.id)).length]).filter(([, n]) => n);
   if (!libres.length) return avisar('Ya agregaste todas las piezas de este producto.', true);
@@ -85,7 +99,11 @@ export function vista() {
     grid.replaceChildren(...l.map(p => Inv.mosaico(p, () => elegirTalla(p))));
     if (!l.length) grid.append(conPiezas.length ? vacio('package-open', 'No hay nada así', 'Prueba con otra palabra o quita el filtro.') : vacio('package-open', 'No hay piezas para vender', 'Agrégalas en Inventario.'));
   };
-  const buscar = h('input', { class: 'entrada', type: 'search', placeholder: 'Marca, modelo, talla o código', value: ver.q, oninput: e => { ver.q = e.target.value; llenar(); } });
+  const buscar = h('input', { class: 'entrada', type: 'search', placeholder: 'Buscar pieza', value: ver.q, oninput: e => { ver.q = e.target.value; llenar(); },
+    onkeydown: e => {   // el lector USB escribe el código y da Enter
+      const c = e.target.value.trim().toUpperCase(); if (e.key !== 'Enter' || !Inv.porCodigo(c).length) return;
+      ver.q = ''; const r = agregarCodigo(c); ctx.pintar(); avisar(r.txt, !r.ok); document.querySelector('#v-buscar')?.focus();
+    }, id: 'v-buscar' });
   const tipos = Object.entries(Inv.TIPOS).filter(([k]) => k === ver.tipo || conPiezas.some(p => p.tipo === k));
   const filtro = (k, txt) => h('button', { type: 'button', class: 'filtro', 'aria-pressed': String(ver.tipo === k), onclick: () => { ver.tipo = k; ctx.pintar(); } }, txt);
   llenar();
@@ -98,7 +116,8 @@ export function vista() {
       h('p', null, 'Al cobrar se quita su aviso. Si esta venta es otra, toca “Dejar para después”.'),
       h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: () => { rehacer = null; carro = []; ctx.pintar(); } }, 'Dejar para después'))),
     h('div', { class: 'barra-busqueda' },
-      h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar pieza'), icono('search'), buscar),
+      h('div', { class: 'en-linea' }, h('label', { class: 'buscador buscador--crece' }, h('span', { class: 'solo-lector' }, 'Buscar por marca, modelo, talla o código'), icono('search'), buscar),
+        boton('secundario', 'scan-qr-code', 'Escanear', () => escanear('Escanear para vender', agregarCodigo))),
       tipos.length > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), tipos.map(([k, t]) => filtro(k, t.n)))),
     grid,
     lineas.length > 0 && h('div', { class: 'hueco-carrito' }),
@@ -119,7 +138,7 @@ const sumas = s => h('div', { class: 'ticket-sumas' },
   h('div', { class: 'ticket-total' }, h('span', { class: 'rotulo' }, 'Total'), h('span', { class: 'dinero dinero--medio' }, pesos(s.totalCent))));
 
 // ===== Hoja de cobro =====
-const ICO_PAGO = { efectivo: 'banknote', transferencia: 'landmark', tarjeta: 'credit-card', dividido: 'arrow-left-right' };
+const ICO_PAGO = { efectivo: 'banknote', transferencia: 'landmark', tarjeta: 'credit-card', dividido: 'arrow-left-right', cuenta: 'hand-coins' };
 function cobro() {
   let enPct = false, metodo = 'efectivo', ocupado = false;
   const dinero = id => h('input', { id, inputmode: 'decimal', autocomplete: 'off', oninput: () => pintar() });
@@ -127,12 +146,15 @@ function cobro() {
   const campo = (id, txt, input) => h('div', { class: 'campo' }, h('label', { for: id }, txt), input);
   const iDesc = dinero('x-desc'), iPaga = dinero('x-paga');
   const iDiv = Object.fromEntries(Object.keys(METODOS).map(k => [k, dinero('x-' + k)]));
+  const cli = Clientas.selector('x-clienta', rehacer?.ops?.find(o => o.c === 'ventas')?.data.clienteId, () => pintar());
+  const aFavor = h('input', { type: 'checkbox', id: 'x-afavor', onchange: () => pintar() });
   const canal = h('select', { id: 'x-canal' }, Object.entries(CANALES).map(([k, t]) => h('option', { value: k }, t)));
   const renglones = h('div', { class: 'ticket' });
   const gPct = h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Descuento en' });
   const gMet = h('div', { class: 'opciones opciones--pago', role: 'group', 'aria-labelledby': 'x-met' });
   const extra = h('p', { class: 'cambio', 'aria-live': 'polite' });
   const cajaPaga = campo('x-paga', '¿Con cuánto paga? (opcional)', conPesos(iPaga));
+  const cajaFavor = h('label', { class: 'marca', for: 'x-afavor' }, aFavor, 'Dejar el cambio a su favor');
   const cajaDiv = h('div', { class: 'dividido' }, Object.entries(METODOS).map(([k, t]) => campo('x-' + k, t, conPesos(iDiv[k]))));
   const btn = h('button', { type: 'submit', form: 'f-cobro', class: 'btn btn--primario' });
 
@@ -147,44 +169,56 @@ function cobro() {
     return { lineas, d, sub, s: sumar(lineas, d != null && d < sub ? d : 0) };
   }
   function quitar(id) { carro = carro.filter(x => x !== id); ctx.pintar(); if (carro.length) pintar(); else hoja.cerrar(); }
+  // Qué se paga hoy con cada método; lo que falte queda en la cuenta de la clienta y lo que sobre, a su favor.
+  function pagosDe(s) {
+    if (metodo === 'cuenta') return {};
+    if (metodo === 'dividido') return Object.fromEntries(Object.entries(iDiv).map(([k, i]) => [k, monto(i) || 0]).filter(([, c]) => c));
+    const paga = metodo === 'efectivo' ? monto(iPaga) || 0 : 0;
+    return { [metodo]: cli.actual() && aFavor.checked && paga > s.totalCent ? paga : s.totalCent };
+  }
+  const rotulo = s => metodo === 'cuenta' ? `Dejar a cuenta ${pesos(s.totalCent)}` : `Cobrar ${pesos(s.totalCent)}`;
   function pintar() {
-    const { lineas, s } = cuenta();
+    const { lineas, s } = cuenta(), c = cli.actual();
     renglones.replaceChildren(...lineas.map(l => renglon(l, () => quitar(l.piezaId))), sumas(s));
     cajaPaga.hidden = metodo !== 'efectivo'; cajaDiv.hidden = metodo !== 'dividido';
     const paga = monto(iPaga), dif = s.totalCent - Object.values(iDiv).reduce((a, i) => a + (monto(i) || 0), 0);
-    extra.textContent = metodo === 'efectivo' && paga > 0 ? (paga >= s.totalCent ? `Cambio: ${pesos(paga - s.totalCent)}` : `Faltan ${pesos(s.totalCent - paga)}`)
-      : metodo === 'dividido' ? (!dif ? 'Completo' : dif > 0 ? `Faltan ${pesos(dif)}` : `Sobran ${pesos(-dif)}`) : '';
-    btn.replaceChildren(icono('check'), `Cobrar ${pesos(s.totalCent)}`);
+    cajaFavor.hidden = !(c && metodo === 'efectivo' && paga > s.totalCent);
+    const queda = c && s.totalCent - Object.values(pagosDe(s)).reduce((a, b) => a + b, 0);
+    extra.textContent = metodo === 'cuenta' ? (c ? `Después de esta venta ${Clientas.textoSaldo(c.saldoCent + queda)}.` : 'Elige arriba a la clienta.')
+      : metodo === 'efectivo' && paga > 0 ? (paga < s.totalCent ? `Faltan ${pesos(s.totalCent - paga)}` : queda < 0 ? `Sin cambio: ${pesos(-queda)} quedan a su favor` : `Cambio: ${pesos(paga - s.totalCent)}`)
+      : metodo === 'dividido' ? (!dif ? 'Completo' : dif < 0 ? `Sobran ${pesos(-dif)}` : c ? `${pesos(dif)} quedan en su cuenta: ${Clientas.textoSaldo(c.saldoCent + dif)}` : `Faltan ${pesos(dif)}. Para dejarlo a cuenta, elige a la clienta.`) : '';
+    btn.replaceChildren(icono('check'), rotulo(s));
   }
   const pintarPct = () => gPct.replaceChildren(...[[false, '$', 'Pesos'], [true, '%', 'Porcentaje']].map(([v, t, n]) => h('button', { type: 'button', class: 'segmento',
     'aria-pressed': String(enPct === v), 'aria-label': n, onclick: () => { enPct = v; pintarPct(); pintar(); } }, t)));
-  const pintarMet = () => gMet.replaceChildren(...Object.entries({ ...METODOS, dividido: 'Dividir' }).map(([k, t]) => h('button', { type: 'button', class: 'opcion',
+  const pintarMet = () => gMet.replaceChildren(...Object.entries({ ...METODOS, dividido: 'Dividir', cuenta: 'A cuenta' }).map(([k, t]) => h('button', { type: 'button', class: 'opcion',
     'aria-pressed': String(metodo === k), onclick: () => { metodo = k; pintarMet(); pintar(); } }, icono(ICO_PAGO[k]), t)));
 
   const form = h('form', { id: 'f-cobro', class: 'form-producto', novalidate: true, onsubmit: e => { e.preventDefault(); guardar(); } },
-    renglones,
+    renglones, cli.campo,
     h('div', { class: 'campo' }, h('label', { for: 'x-desc' }, 'Descuento (opcional)'), h('div', { class: 'en-linea' }, iDesc, gPct)),
     h('div', { class: 'campo' }, h('span', { class: 'etiqueta', id: 'x-met' }, 'Forma de pago'), gMet),
-    cajaPaga, cajaDiv, extra,
+    cajaPaga, cajaFavor, cajaDiv, extra,
     campo('x-canal', '¿Por dónde se vendió?', canal));
   pintarPct(); pintarMet(); pintar();
 
   async function guardar() {
     if (ocupado) return;
-    const { lineas, d, s, sub } = cuenta(), paga = monto(iPaga);
+    const { lineas, d, s, sub } = cuenta(), paga = monto(iPaga), c = cli.actual();
     const div = Object.fromEntries(Object.entries(iDiv).map(([k, i]) => [k, monto(i)]));
     const sumaDiv = Object.values(div).reduce((a, b) => a + (b || 0), 0);
     if (!lineas.length) return hoja.cerrar();
     // Si mientras tanto cambió el precio o se fue una pieza, se enseña la cuenta nueva antes de cobrar.
-    if (btn.textContent !== `Cobrar ${pesos(s.totalCent)}`) { pintar(); return avisar('La cuenta cambió. Revísala y vuelve a cobrar.', true); }
+    if (btn.textContent !== rotulo(s)) { pintar(); return avisar('La cuenta cambió. Revísala y vuelve a cobrar.', true); }
     if (!revisarCampos(form, [
+      [cli.input, metodo === 'cuenta' && !c ? 'Elige a la clienta o agrégala para dejarlo a cuenta.' : cli.input.value.trim() && !c ? 'Elígela de la lista o agrégala; o deja el campo vacío.' : ''],
       [iDesc, d == null ? (enPct ? 'Escribe un porcentaje del 1 al 99.' : 'Revisa el descuento: solo números.') : d >= sub ? 'El descuento debe ser menor que la venta.' : ''],
       ...(metodo === 'efectivo' ? [[iPaga, paga == null ? 'Revisa la cantidad: solo números.' : iPaga.value.trim() && paga < s.totalCent ? `No alcanza: son ${pesos(s.totalCent)}.` : '']] : []),
       ...(metodo === 'dividido' ? Object.keys(METODOS).map((k, n) => [iDiv[k], div[k] == null ? 'Revisa la cantidad: solo números.'
-        : !n && sumaDiv !== s.totalCent ? `Los pagos deben sumar ${pesos(s.totalCent)}.` : '']) : []),
+        : !n && (sumaDiv > s.totalCent || (!c && sumaDiv < s.totalCent)) ? `Los pagos deben sumar ${pesos(s.totalCent)}.` : '']) : []),
     ])) return;
     // Lo que se cobra queda fijo desde aquí: mientras contesta el servidor la hoja no se puede mover.
-    const pagos = metodo === 'dividido' ? div : { [metodo]: s.totalCent }, cambio = metodo === 'efectivo' && paga > s.totalCent ? paga - s.totalCent : 0, porDonde = canal.value;
+    const pagos = pagosDe(s), cambio = metodo === 'efectivo' && paga > s.totalCent && pagos.efectivo === s.totalCent ? paga - s.totalCent : 0, porDonde = canal.value;
     ocupado = btn.disabled = form.inert = true;
     try {
       const caja = await cajaLista(lineas);
@@ -192,13 +226,16 @@ function cobro() {
       if (!hoja.muestra(form)) return avisar('No se cobró: cerraste la hoja antes de terminar.', true);
       const numero = siguienteFolio(caja, P.lista());
       const { id, ops } = opsVenta({ caja, numero, lineas: lineas.map(({ p, ...l }) => l), descuentoCent: d, pagos,
-        canal: porDonde, dia: diaDe(), ahora: ctx.store.ahora() });
+        canal: porDonde, dia: diaDe(), ahora: ctx.store.ahora(), clienteId: c?.id || null, mas: ctx.store.mas });
+      const v = { id, ...ops[0].data }, debe = v.totalCent - v.pagadoCent;
       carro = [];
       P.guardarConPendiente(ctx.store, ops, { tipo: 'Venta', texto: `Venta ${folioCorto(id)} · ${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}` });
       if (rehacer) { P.confirmar(rehacer.clave); rehacer = null; }   // hasta aquí se quita el aviso: la venta nueva ya quedó anotada
       ctx.pintar();
       hoja.abrir('Venta guardada', [vacio('circle-check-big', `Folio ${folioCorto(id)}`, `${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}`,
         cambio > 0 && h('p', { class: 'cambio' }, `Cambio: ${pesos(cambio)}`),
+        debe !== 0 && h('p', null, `${c.nombre} ${Clientas.textoSaldo(c.saldoCent + debe)}.`),
+        botonesTicket(v, c?.tel),
         !navigator.onLine && h('p', null, 'Sin conexión: se sube sola cuando vuelva el internet.'))],
       [h('button', { type: 'button', class: 'btn btn--primario', onclick: hoja.cerrar }, 'Listo')]);
     } catch (e) { console.warn(e); avisar(e.message || 'No se pudo cobrar. Intenta otra vez.', true); }
@@ -231,7 +268,7 @@ async function cajaLista(lineas) {
 }
 
 // ===== Lista de ventas =====
-const ESTADO = { pagada: ['chip--ok', 'Pagada'], cancelada: ['chip--error', 'Cancelada'], anulada: ['chip--aviso', 'Anulada'] };
+const ESTADO = { pagada: ['chip--ok', 'Pagada'], credito: ['chip--info', 'A cuenta'], cancelada: ['chip--error', 'Cancelada'], anulada: ['chip--aviso', 'Anulada'] };
 const chip = e => h('span', { class: 'chip ' + (ESTADO[e]?.[0] || '') }, ESTADO[e]?.[1] || e);
 export function lista() {
   const l = [...(S?.ventas || [])].sort((a, b) => milis(b.creado) - milis(a.creado));
@@ -245,10 +282,10 @@ export function lista() {
     ctx.esAdmin() && h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: ev => anularHuecos(faltan, ev.currentTarget) }, 'Anular'))),
   ...[...grupos].flatMap(([dia, vs]) => [
     h('div', { class: 'dia-ventas' }, h('p', { class: 'rotulo' }, dia === diaDe() ? 'Hoy' : new Date(dia + 'T12:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
-      h('span', { class: 'dinero' }, pesos(vs.reduce((a, v) => a + (v.estado === 'pagada' ? v.totalCent : 0), 0)))),
+      h('span', { class: 'dinero' }, pesos(vs.reduce((a, v) => a + (vale(v) ? v.totalCent : 0), 0)))),
     h('section', { class: 'tarjeta tarjeta--lista' }, vs.map(v => h('button', { type: 'button', class: 'fila fila--caja', onclick: () => detalle(v) },
       h('div', { class: 'fila-texto' }, h('b', null, `${folioCorto(v.id)} · ${v.lineas.length ? v.lineas[0].desc + (v.lineas.length > 1 ? ` y ${v.lineas.length - 1} más` : '') : 'Folio sin venta'}`),
-        h('span', null, `${hora(v.creado)} · ${CANALES[v.canal] || v.canal}`)),
+        h('span', null, `${hora(v.creado)} · ${v.clienteId ? Clientas.nombre(v.clienteId) : CANALES[v.canal] || v.canal}`)),
       h('div', { class: 'fila-dato' }, h('span', { class: 'dinero' }, pesos(v.totalCent)), v.estado !== 'pagada' && chip(v.estado))))),
   ])];
 }
@@ -262,25 +299,27 @@ const anular = id => P.guardarConPendiente(ctx.store, opsAnulada({ id, uid: ctx.
 // Renglones legibles de una venta que no se subió: qué piezas, cuánto y cómo pagaron.
 export function datosPendiente(p) {
   const v = p.ops?.find(o => o.c === 'ventas')?.data;
-  return [...(v?.lineas || []).map(l => `${l.desc} · Talla ${l.talla} · ${pesos(l.finalCent)}`),
-    ...Object.entries(v?.pagos || {}).map(([k, c]) => `Pagó ${pesos(c)} en ${(METODOS[k] || k).toLowerCase()}`)];
+  return [v?.clienteId && `Clienta: ${Clientas.nombre(v.clienteId)}`, ...(v?.lineas || []).map(l => `${l.desc} · Talla ${l.talla} · ${pesos(l.finalCent)}`),
+    ...Object.entries(v?.pagos || {}).map(([k, c]) => `Pagó ${pesos(c)} en ${(METODOS[k] || k).toLowerCase()}`), v?.totalCent > v?.pagadoCent && `A cuenta: ${pesos(v.totalCent - v.pagadoCent)}`].filter(Boolean);
 }
-function detalle(v) {
-  const admin = ctx.esAdmin(), conCosto = v.lineas.length > 0 && v.lineas.every(l => l.costoCent > 0);
+export function detalle(v) {
+  const admin = ctx.esAdmin(), debe = v.totalCent - v.pagadoCent, conCosto = v.lineas.length > 0 && v.lineas.every(l => l.costoCent > 0);
   const dato = (k, x) => h('div', null, h('dt', null, k), h('dd', null, x));
   hoja.abrir(`Venta ${folioCorto(v.id)}`, [
     h('p', { class: 'estado-venta' }, chip(v.estado), h('span', { class: 'tenue' }, hora(v.creado))),
     v.cancelacion && h('div', { class: 'aviso aviso--error aviso-red' }, icono('ban'), h('p', null, 'Motivo: ' + v.cancelacion.motivo)),
     v.lineas.length > 0 && h('div', { class: 'ticket' }, v.lineas.map(l => renglon({ ...l, p: Inv.producto(l.productoId) })), sumas(v)),
+    vale(v) && botonesTicket(v, v.clienteId && Clientas.clienta(v.clienteId)?.tel),
     h('p', { class: 'rotulo rotulo--espacio' }, 'Datos'),
-    h('dl', { class: 'datos' }, Object.entries(v.pagos || {}).map(([k, c]) => dato(METODOS[k] || k, pesos(c))), dato('Se vendió por', CANALES[v.canal] || v.canal),
-      admin && v.estado === 'pagada' && dato('Ganancia', conCosto ? pesos(v.totalCent - v.costoCent) : 'Falta el costo')),
-    admin && v.estado === 'pagada' && cancelar(v),
+    h('dl', { class: 'datos' }, v.clienteId && dato('Clienta', Clientas.nombre(v.clienteId)), Object.entries(v.pagos || {}).map(([k, c]) => dato(METODOS[k] || k, pesos(c))),
+      debe !== 0 && dato(debe > 0 ? 'Quedó a cuenta' : 'Dejó a su favor', pesos(Math.abs(debe))), dato('Se vendió por', CANALES[v.canal] || v.canal),
+      admin && vale(v) && dato('Ganancia', conCosto ? pesos(v.totalCent - v.costoCent) : 'Falta el costo')),
+    admin && vale(v) && cancelar(v),
   ]);
 }
 function cancelar(v) {
   const i = h('input', { id: 'x-motivo', maxlength: 120, autocomplete: 'off', placeholder: 'Ej. No le quedó la talla' });
-  const btn = h('button', { type: 'submit', class: 'btn btn--peligro btn--bloque boton-espacio' }, icono('ban'), 'Cancelar venta y devolver');
+  const btn = h('button', { type: 'submit', class: 'btn btn--peligro btn--bloque boton-espacio' }, icono('ban'), v.pagadoCent ? 'Cancelar venta y devolver' : 'Cancelar venta');
   const form = h('form', { novalidate: true, onsubmit: async e => {
     e.preventDefault();
     const motivo = i.value.trim();
@@ -288,16 +327,17 @@ function cancelar(v) {
     if (P.lista().some(p => p.c === 'ventas' && p.id === v.id)) return avisar('Esta venta todavía se está subiendo. Espera un momento.', true);
     const turnoId = Caja.miCaja()?.turnoId;
     if (!turnoId) return avisar('Primero abre tu caja: la devolución se anota en el turno de hoy.', true);
-    const devuelve = Object.entries(v.pagos).map(([k, c]) => `${pesos(c)} (${METODOS[k]})`).join(' y ');
-    if (!confirm(`¿Cancelar la venta ${folioCorto(v.id)}?\nDevuelve ${devuelve}.\nLas piezas regresan al inventario.\nEsto no se puede deshacer.`)) return;
+    const devuelve = Object.entries(v.pagos).map(([k, c]) => `${pesos(c)} (${METODOS[k]})`).join(' y '), debe = v.totalCent - v.pagadoCent;
+    const cuenta = debe > 0 ? `\nSe quitan ${pesos(debe)} de la cuenta de ${Clientas.nombre(v.clienteId)}; si ya los abonó, quedan a su favor.` : debe < 0 ? `\nSe quitan los ${pesos(-debe)} que dejó a su favor.` : '';
+    if (!confirm(`¿Cancelar la venta ${folioCorto(v.id)}?${devuelve && `\nDevuelve ${devuelve}.`}${cuenta}\nLas piezas regresan al inventario.\nEsto no se puede deshacer.`)) return;
     btn.disabled = true;
     try {
       await ctx.store.transaccion(async tx => {
         const actual = await tx.get('ventas', v.id), piezas = [];
-        if (actual?.estado !== 'pagada') throw new Error('Esta venta ya estaba cancelada.');
+        if (!actual || !vale(actual)) throw new Error('Esta venta ya estaba cancelada.');
         for (const l of actual.lineas) piezas.push(await tx.get('piezas', l.piezaId));
         if (piezas.some(x => x?.estado !== 'vendida' || x.ventaId !== v.id)) throw new Error('Una pieza de esta venta ya cambió. Avisa a la agencia.');
-        opsCancelar({ venta: actual, motivo, uid: ctx.store.uid(), turnoId, dia: diaDe(), ahora: ctx.store.ahora() }).forEach(o => tx.escribir(o));
+        opsCancelar({ venta: actual, motivo, uid: ctx.store.uid(), turnoId, dia: diaDe(), ahora: ctx.store.ahora(), mas: ctx.store.mas }).forEach(o => tx.escribir(o));
       });
       hoja.cerrar(); avisar('Venta cancelada. Las piezas ya están en el inventario.');
     } catch (er) { console.warn(er); avisar(er.message || 'No se pudo cancelar. Intenta otra vez.', true); btn.disabled = false; }

@@ -1,4 +1,4 @@
-// Arma las escrituras de una venta (sin pantalla: se prueba con node y en el emulador). Todo va en UN paquete: o se guarda completo o nada.
+// Arma las escrituras de una venta o un abono (sin pantalla: se prueba con node y en el emulador). Todo va en UN paquete: o se guarda completo o nada.
 import { repartir } from './dinero.js';
 
 export const METODOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta' };
@@ -27,19 +27,41 @@ export function sumar(lineas, descuentoCent = 0) {
 }
 
 // lineas: [{ piezaId, productoId, desc, talla, codigo, precioCent, costoCent }] · pagos: { efectivo: 1000, … } · ahora = fecha del servidor
-export function opsVenta({ caja, numero, lineas, descuentoCent, pagos, canal, dia, ahora }) {
+// Lo que no se paga queda en la cuenta de la clienta (clienteId) y lo que se paga de más, a su favor. mas = store.mas (sumar en el servidor).
+export function opsVenta({ caja, numero, lineas, descuentoCent, pagos, canal, dia, ahora, clienteId = null, mas }) {
   const id = idFolio(caja.serie, numero), turnoId = caja.turnoId || null, s = sumar(lineas, descuentoCent);
   const pagados = Object.entries(pagos).filter(([, c]) => c > 0);
+  const pagadoCent = pagados.reduce((a, [, c]) => a + c, 0), debe = s.totalCent - pagadoCent;
+  if (debe && !clienteId) throw new Error('Falta elegir a la clienta.');
   return { id, ops: [
-    { t: 'set', c: 'ventas', id, data: { serie: caja.serie, numero, tipo: 'contado', canal, ...s, lineas: s.lineas.map(({ codigo, ...l }) => l),
-      pagadoCent: s.totalCent, pagos: Object.fromEntries(pagados), turnoId, estado: 'pagada', cancelacion: null, dia } },
+    { t: 'set', c: 'ventas', id, data: { serie: caja.serie, numero, tipo: debe > 0 ? 'credito' : 'contado', canal, clienteId, ...s, lineas: s.lineas.map(({ codigo, ...l }) => l),
+      pagadoCent, pagos: Object.fromEntries(pagados), turnoId, estado: debe > 0 ? 'credito' : 'pagada', cancelacion: null, dia } },
     { t: 'update', c: 'cajas', id: caja.serie, data: { ultimo: numero } },
     ...lineas.flatMap(l => [
       { t: 'update', c: 'piezas', id: l.piezaId, data: { estado: 'vendida', ventaCol: 'ventas', ventaId: id, fechaSalida: ahora } },
       { t: 'set', c: 'movimientos', id: null, data: { tipo: 'venta', cant: -1, piezaId: l.piezaId, productoId: l.productoId, talla: l.talla, codigo: l.codigo, costoCent: l.costoCent, ventaId: id, dia } },
     ]),
-    ...pagados.map(([metodo, montoCent]) => ({ t: 'set', c: 'abonos', id: null, data: { tipo: 'pago_venta', ventaId: id, metodo, montoCent, turnoId, estado: 'ok', cancelacion: null, dia } })),
+    ...pagados.map(([metodo, montoCent]) => ({ t: 'set', c: 'abonos', id: `${id}-${metodo}`, data: { tipo: 'pago_venta', ventaId: id, metodo, montoCent, turnoId, estado: 'ok', cancelacion: null, dia } })),
+    ...(debe ? [moverSaldo(clienteId, mas(debe), `ventas/${id}`, dia)] : []),
   ] };
+}
+
+// El saldo de la clienta solo se mueve junto con su venta o su abono: las reglas comparan los dos.
+const moverSaldo = (id, cambio, ultimoMov, dia) => ({ t: 'update', c: 'clientes', id, data: { saldoCent: cambio, ultimoMov, movDia: dia } });
+export function opsAbono({ id, clienteId, metodo, montoCent, turnoId, dia, mas }) {
+  return [
+    { t: 'set', c: 'abonos', id, data: { tipo: 'abono_cuenta', clienteId, metodo, montoCent, turnoId, estado: 'ok', cancelacion: null, dia } },
+    moverSaldo(clienteId, mas(-montoCent), `abonos/${id}`, dia),
+  ];
+}
+// El abono no se borra: se anota su devolución (mismo medio, en el turno de hoy) y la deuda regresa.
+export function opsCancelaAbono({ abono, motivo, turnoId, dia, ahora, mas }) {
+  const id = abono.id + '-dev', { clienteId, metodo, montoCent } = abono;
+  return [
+    { t: 'set', c: 'abonos', id, data: { tipo: 'cancela_abono', abonoId: abono.id, clienteId, metodo, montoCent, turnoId, estado: 'ok', cancelacion: null, dia } },
+    moverSaldo(clienteId, mas(montoCent), `abonos/${id}`, dia),
+    { t: 'set', c: 'bitacora', id: null, data: { accion: 'cancelar_abono', detalle: `Abono ${abono.id} · ${motivo}`.slice(0, 200), fecha: ahora } },
+  ];
 }
 
 // Folios que faltan entre las ventas de la lista (por caja). Los que siguen en el celular sin subir no cuentan.
@@ -61,15 +83,17 @@ export function opsAnulada({ id, uid, dia, ahora }) {
   ];
 }
 
-// Cancelar: la venta no se borra; se marca, las piezas vuelven al inventario y cada pago se devuelve por el mismo medio.
-export function opsCancelar({ venta, motivo, uid, turnoId, dia, ahora }) {
+// Cancelar: la venta no se borra; se marca, las piezas vuelven al inventario, cada pago se devuelve por el mismo medio y la cuenta de la clienta queda como antes.
+export function opsCancelar({ venta, motivo, uid, turnoId, dia, ahora, mas }) {
+  const debe = venta.totalCent - venta.pagadoCent;
   return [
     { t: 'update', c: 'ventas', id: venta.id, data: { estado: 'cancelada', cancelacion: { motivo, uid, fecha: ahora } } },
     ...venta.lineas.flatMap(l => [
       { t: 'update', c: 'piezas', id: l.piezaId, data: { estado: 'disponible', ventaCol: null, ventaId: null, fechaSalida: null } },
       { t: 'set', c: 'movimientos', id: null, data: { tipo: 'cancelacion', cant: 1, piezaId: l.piezaId, productoId: l.productoId, talla: l.talla, costoCent: l.costoCent, ventaId: venta.id, motivo, dia } },
     ]),
-    ...Object.entries(venta.pagos).map(([metodo, montoCent]) => ({ t: 'set', c: 'abonos', id: null, data: { tipo: 'reembolso', ventaId: venta.id, metodo, montoCent, turnoId, estado: 'ok', cancelacion: null, dia } })),
+    ...Object.entries(venta.pagos).map(([metodo, montoCent]) => ({ t: 'set', c: 'abonos', id: `${venta.id}-dev-${metodo}`, data: { tipo: 'reembolso', ventaId: venta.id, metodo, montoCent, turnoId, estado: 'ok', cancelacion: null, dia } })),
+    ...(debe ? [moverSaldo(venta.clienteId, mas(-debe), `ventas/${venta.id}`, dia)] : []),
     { t: 'set', c: 'bitacora', id: null, data: { accion: 'cancelar_venta', detalle: `Venta ${folioCorto(venta.id)} · ${motivo}`.slice(0, 200), fecha: ahora } },
   ];
 }

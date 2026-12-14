@@ -52,10 +52,13 @@ export function revisarCampos(form, pruebas) {
 }
 
 // Hoja de detalle (abajo en el celular, al centro en la computadora). Al cerrar regresa el foco a quien la abrió.
-let antesFoco = null;
+// alCerrar: se llama una vez al cerrarla o al abrir otra encima (apagar la cámara, dejar de escuchar…).
+let antesFoco = null, alSalir = null;
+const terminar = () => { const f = alSalir; alSalir = null; f?.(); };
 export const hoja = {
-  abrir(titulo, cuerpo, pie = []) {
-    antesFoco = document.activeElement;
+  abrir(titulo, cuerpo, pie = [], alCerrar = null) {
+    terminar(); alSalir = alCerrar;
+    if (!$('#hoja').classList.contains('abierta')) antesFoco = document.activeElement;
     $('#hoja-titulo').textContent = titulo;
     $('#hoja-cuerpo').replaceChildren(...cuerpo.filter(Boolean));
     const p = pie.filter(Boolean);
@@ -68,6 +71,7 @@ export const hoja = {
   cerrar() {
     if (!$('#hoja').classList.contains('abierta')) return;
     $('#hoja').classList.remove('abierta'); $('#velo').classList.remove('abierto');
+    terminar();
     antesFoco?.isConnected && antesFoco.focus();
   },
 };

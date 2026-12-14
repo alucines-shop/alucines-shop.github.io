@@ -1,6 +1,6 @@
 // Folios, descuento y paquete de una venta: node pruebas/ventas.test.mjs
 import assert from 'node:assert/strict';
-import { siguienteFolio, folioCorto, idFolio, sumar, opsVenta, opsAnulada, opsCancelar, huecos } from '../js/venta-paquete.js';
+import { siguienteFolio, folioCorto, idFolio, sumar, opsVenta, opsAnulada, opsCancelar, opsAbono, opsCancelaAbono, huecos } from '../js/venta-paquete.js';
 
 const caja = { serie: 'A', ultimo: 7, turnoId: 't1' };
 assert.equal(idFolio('A', 12), 'A-000012');
@@ -32,4 +32,17 @@ assert.deepEqual(huecos([]), []);
 const c = opsCancelar({ venta: { id, ...de('ventas')[0].data }, motivo: 'No le quedó', uid: 'u', turnoId: null, dia: 'd', ahora: 'T' });
 assert.equal(c.filter(o => o.c === 'abonos').reduce((a, o) => a + o.data.montoCent, 0), 89999);
 assert.equal(c.filter(o => o.c === 'piezas' && o.data.estado === 'disponible').length, 3);
+// A cuenta, cambio a favor, abono y sus cancelaciones: el saldo se mueve lo mismo y en sentido contrario.
+const mas = n => n, saldo = l => l.filter(o => o.c === 'clientes').reduce((a, o) => a + o.data.saldoCent, 0);
+const a = pagos => opsVenta({ caja, numero: 9, lineas, descuentoCent: 0, pagos, canal: 'tienda', dia: 'd', ahora: 'T', clienteId: 'k', mas });
+for (const [pagos, debe, estado] of [[{}, 100000, 'credito'], [{ efectivo: 30000, tarjeta: 10000 }, 60000, 'credito'], [{ efectivo: 100000 }, 0, 'pagada'], [{ efectivo: 110000 }, -10000, 'pagada']]) {
+  const r = a(pagos), venta = { id: r.id, ...r.ops[0].data };
+  assert.deepEqual([saldo(r.ops), venta.estado], [debe, estado]);
+  assert.equal(saldo(opsCancelar({ venta, motivo: 'x', uid: 'u', turnoId: 't', dia: 'd', ahora: 'T', mas })), -debe || 0);
+}
+assert.deepEqual(a({ efectivo: 1 }).ops.filter(o => o.c === 'abonos').map(o => o.id), ['A-000009-efectivo']);
+assert.throws(() => opsVenta({ caja, numero: 9, lineas, descuentoCent: 0, pagos: {}, canal: 'tienda', dia: 'd', ahora: 'T', mas }));   // a cuenta sin clienta
+const ab = opsAbono({ id: 'x1', clienteId: 'k', metodo: 'efectivo', montoCent: 500, turnoId: 't', dia: 'd', mas });
+assert.equal(saldo(ab), -500);
+assert.equal(saldo(opsCancelaAbono({ abono: { id: 'x1', ...ab[0].data }, motivo: 'x', turnoId: 't', dia: 'd', ahora: 'T', mas })), 500);
 console.log('ventas: todo bien');

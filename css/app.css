@@ -142,3 +142,46 @@ button.barra-carrito { border: 0; font: inherit; font-weight: var(--peso-fuerte)
 .tarjeta--lista .fila { cursor: pointer; }
 .estado-venta { display: flex; align-items: center; gap: var(--espacio-2); margin-bottom: var(--espacio-3); }
 .otros-pagos { margin: var(--espacio-2) 0 var(--espacio-3); font-size: var(--texto-14); }
+
+/* ===== Clientas, etiquetas y ticket (0.9.0) ===== */
+.buscador--crece { flex: 1; min-width: 0; }
+.encabezado:has(.buscador) { align-items: center; flex-wrap: nowrap; }
+.buscador--crece .entrada { width: 100%; }
+button.fila { cursor: pointer; }
+.ficha-persona { display: grid; justify-items: center; gap: var(--espacio-1); text-align: center; margin-bottom: var(--espacio-4); }
+.ficha-persona .iniciales { --tam: 72px; font-size: var(--texto-24); }
+.ficha-persona b { font-family: var(--fuente-titulos); font-size: var(--texto-20); overflow-wrap: anywhere; }
+a.btn { text-decoration: none; }
+.sugerencias:empty { display: none; }
+.sugerencias { display: grid; gap: var(--espacio-1); }
+.elegida { display: flex; align-items: center; gap: var(--espacio-3); padding: var(--espacio-2) var(--espacio-3); border: 1px solid var(--color-marca); border-radius: var(--radio); background: var(--tinte-marca); }
+.marca { display: flex; align-items: center; gap: var(--espacio-3); min-height: var(--tactil); margin-top: var(--espacio-2); cursor: pointer; }
+.marca input { width: 22px; height: 22px; accent-color: var(--color-marca); }
+/* Cinco formas de pago: la última ocupa el renglón completo en el celular. */
+.opciones--pago .opcion:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.botones-ticket { margin-top: var(--espacio-4); }
+.botones-ticket > .btn { padding-inline: var(--espacio-2); }
+.escaner { position: relative; overflow: hidden; border-radius: var(--radio-grande); background: #000; aspect-ratio: 1; max-height: 46dvh; margin-inline: auto; }
+.escaner[hidden] { display: none; }
+.escaner-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.escaner-marco { position: absolute; inset: 18%; border: 3px solid var(--color-marca); border-radius: var(--radio); }
+.cambio--ok { color: var(--color-ok); background: var(--tinte-ok); }
+.cambio--mal { color: var(--color-error); background: var(--tinte-error); }
+.etiqueta-muestra { margin-top: var(--espacio-5); min-height: 120px; }
+.etiqueta-muestra canvas { display: block; width: min(100%, 360px); height: auto; margin: 0 auto var(--espacio-3); border-radius: var(--radio-chico); }
+
+#impresion { display: none; }
+@page rollo { size: 50mm 30mm; margin: 0; }
+@page carta { size: letter; margin: 7mm; }
+@media print {
+  body > :not(#impresion) { display: none !important; }
+  html, body { background: #fff !important; min-height: 0; }
+  #impresion { display: block; }
+  #impresion img { display: block; }
+  .imprime-ticket img { width: 72mm; }
+  .imprime-rollo { page: rollo; }
+  .imprime-rollo img { width: 50mm; height: 30mm; break-after: page; }
+  .imprime-rollo img:last-child { break-after: auto; }
+  .imprime-carta { page: carta; font-size: 0; }
+  .imprime-carta img { display: inline-block !important; width: 50mm; height: 30mm; outline: .2mm dashed #999; outline-offset: -.1mm; break-inside: avoid; }
+}
