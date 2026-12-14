@@ -177,6 +177,7 @@ function cobro() {
     return { [metodo]: cli.actual() && aFavor.checked && paga > s.totalCent ? paga : s.totalCent };
   }
   const rotulo = s => metodo === 'cuenta' ? `Dejar a cuenta ${pesos(s.totalCent)}` : `Cobrar ${pesos(s.totalCent)}`;
+  const usa = (c, cent) => c.saldoCent < 0 ? `Usa ${pesos(Math.min(cent, -c.saldoCent))} de su saldo a favor. ` : '';
   function pintar() {
     const { lineas, s } = cuenta(), c = cli.actual();
     renglones.replaceChildren(...lineas.map(l => renglon(l, () => quitar(l.piezaId))), sumas(s));
@@ -184,9 +185,9 @@ function cobro() {
     const paga = monto(iPaga), dif = s.totalCent - Object.values(iDiv).reduce((a, i) => a + (monto(i) || 0), 0);
     cajaFavor.hidden = !(c && metodo === 'efectivo' && paga > s.totalCent);
     const queda = c && s.totalCent - Object.values(pagosDe(s)).reduce((a, b) => a + b, 0);
-    extra.textContent = metodo === 'cuenta' ? (c ? `Después de esta venta ${Clientas.textoSaldo(c.saldoCent + queda)}.` : 'Elige arriba a la clienta.')
+    extra.textContent = metodo === 'cuenta' ? (c ? `${usa(c, queda)}Después de esta venta ${Clientas.textoSaldo(c.saldoCent + queda)}.` : 'Elige arriba a la clienta.')
       : metodo === 'efectivo' && paga > 0 ? (paga < s.totalCent ? `Faltan ${pesos(s.totalCent - paga)}` : queda < 0 ? `Sin cambio: ${pesos(-queda)} quedan a su favor` : `Cambio: ${pesos(paga - s.totalCent)}`)
-      : metodo === 'dividido' ? (!dif ? 'Completo' : dif < 0 ? `Sobran ${pesos(-dif)}` : c ? `${pesos(dif)} quedan en su cuenta: ${Clientas.textoSaldo(c.saldoCent + dif)}` : `Faltan ${pesos(dif)}. Para dejarlo a cuenta, elige a la clienta.`) : '';
+      : metodo === 'dividido' ? (!dif ? 'Completo' : dif < 0 ? `Sobran ${pesos(-dif)}` : c ? `${usa(c, dif)}${pesos(dif)} a su cuenta: ${Clientas.textoSaldo(c.saldoCent + dif)}` : `Faltan ${pesos(dif)}. Para dejarlo a cuenta, elige a la clienta.`) : '';
     btn.replaceChildren(icono('check'), rotulo(s));
   }
   const pintarPct = () => gPct.replaceChildren(...[[false, '$', 'Pesos'], [true, '%', 'Porcentaje']].map(([v, t, n]) => h('button', { type: 'button', class: 'segmento',

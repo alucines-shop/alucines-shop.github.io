@@ -229,7 +229,7 @@ service cloud.firestore {
               && get(DOC('ventas', d().ventaId)).data.estado in ['pagada', 'credito'] && getAfter(DOC('ventas', d().ventaId)).data.estado == 'cancelada'
               && get(DOC('ventas', d().ventaId)).data.pagos.get(d().metodo, 0) == d().montoCent)
             // Sin guiones: no puede ocupar el id del pago de una venta ni el de una cancelación.
-            || (d().tipo == 'abono_cuenta' && id.matches('^[A-Za-z0-9]{6,40}$') && d().clienteId is string && d().montoCent <= 99999999
+            || (d().tipo == 'abono_cuenta' && id.matches('^[A-Za-z0-9]{20}$') && d().clienteId is string && d().montoCent <= 99999999
               && (get(DOC('turnos', d().turnoId)).data.uid == request.auth.uid || admin())
               && saldoCambia(d().clienteId, -d().montoCent, 'abonos/' + id))
             || (d().tipo == 'cancela_abono' && admin() && d().abonoId is string && id == d().abonoId + '-dev' && d().clienteId is string

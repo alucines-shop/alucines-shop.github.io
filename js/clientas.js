@@ -36,9 +36,9 @@ const milis = f => f?.toMillis ? f.toMillis() : f ? +f : Date.now();
 const fecha = dia => new Date(dia + 'T12:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: dia.slice(0, 4) === diaDe().slice(0, 4) ? undefined : 'numeric' });
 
 // ===== Pantalla =====
-const saldoCorto = c => h('div', { class: 'fila-dato ' + (c > 0 ? 'fila-dato--error' : 'fila-dato--ok') }, h('span', { class: 'dinero' }, !c ? 'En ceros' : (c < 0 ? '+' : '') + pesos(Math.abs(c))));
+const saldoCorto = c => c < 0 ? h('div', { class: 'fila-dato' }, h('span', { class: 'chip chip--info dinero' }, `A favor ${pesos(-c)}`)) : h('div', { class: 'fila-dato ' + (c > 0 ? 'fila-dato--error' : 'fila-dato--ok') }, h('span', { class: 'dinero' }, c ? pesos(c) : 'En ceros'));
 const fila = (c, onclick) => h('button', { type: 'button', class: 'fila fila--caja', onclick }, iniciales(c.nombre),
-  h('div', { class: 'fila-texto' }, h('b', null, c.nombre), h('span', null, c.movDia ? `Último movimiento: ${fecha(c.movDia)}` : c.saldoCent < 0 ? 'Saldo a favor' : c.saldoCent ? 'Deuda anterior a la app' : 'Sin movimientos en su cuenta')),
+  h('div', { class: 'fila-texto' }, h('b', null, c.nombre), h('span', null, c.movDia ? `Últ. mov. ${fecha(c.movDia)}` : c.saldoCent < 0 ? 'Saldo a favor' : c.saldoCent ? 'Deuda anterior a la app' : 'Sin movimientos en su cuenta')),
   saldoCorto(c.saldoCent));
 export function vista() {
   const caja = h('div', { class: 'dos-lados' });
@@ -141,8 +141,9 @@ function abonar(c) {
     const montoCent = aCent(i.value);
     if (!revisarCampos(form, [[i, !i.value.trim() ? 'Escribe la cantidad.' : montoCent == null || montoCent > MAX_CENT ? 'Revisa la cantidad: solo números, por ejemplo 500 o 500.50.' : !montoCent ? 'Debe ser más de $0.' : '']])) return;
     const turnoId = turnoAbierto(); if (!turnoId) return;
-    btn.disabled = true;
     const queda = actual() - montoCent;
+    if (queda < 0 && !confirm(`Abona más de lo que debe: ${pesos(Math.min(montoCent, -queda))} quedan a su favor. ¿Guardar?`)) return;
+    btn.disabled = true;
     P.guardarConPendiente(ctx.store, opsAbono({ id: ctx.store.newId('abonos'), clienteId: c.id, metodo, montoCent, turnoId, dia: diaDe(), mas: ctx.store.mas }),
       { tipo: 'Abono', texto: `Abono ${pesos(montoCent)} en ${METODOS[metodo].toLowerCase()}` });
     const frase = queda > 0 ? `Te quedan ${pesos(queda)} por pagar.` : queda < 0 ? `Tienes ${pesos(-queda)} a tu favor.` : 'Tu cuenta quedó al corriente.';

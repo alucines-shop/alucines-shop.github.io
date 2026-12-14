@@ -5,7 +5,7 @@ import { pesos } from './dinero.js';
 import { diaDe } from './fechas.js';
 import { qr, cabeEnQr } from './qr.js';
 import * as Inv from './inventario.js';
-import { imprimir, compartirImagen, cargarLogo, lienzo, renglones } from './compartir.js';
+import { imprimir, compartirImagen, cargarLogo, aUnTono, lienzo, renglones } from './compartir.js';
 
 const POR_HOJA = 32, MAX = POR_HOJA * 5;   // más imágenes juntas traban celulares sencillos
 const ver = { cuando: 'hoy', papel: 'carta', pid: null };
@@ -15,7 +15,7 @@ export const elegir = p => { ver.cuando = p ? 'producto' : 'hoy'; ver.pid = p?.i
 
 async function dibujar({ x: pieza, p }) {
   const logo = await cargarLogo(), [lz, x] = lienzo(600, 360), L = 320;   // 12 puntos por milímetro
-  if (logo) { x.save(); x.beginPath(); x.arc(58, 54, 38, 0, 7); x.clip(); x.drawImage(logo, 20, 16, 76, 76); x.restore(); }
+  if (logo) { x.save(); x.beginPath(); x.arc(58, 54, 38, 0, 7); x.clip(); x.drawImage(logo, 20, 16, 76, 76); x.restore(); aUnTono(x, 20, 16, 76, 76); }
   const t = (font, texto, y, max = 1) => { x.font = font; renglones(x, texto, L, max).forEach((r, i) => x.fillText(r, 20, y + i * 29)); };
   x.font = '700 26px Outfit, sans-serif'; x.fillText('ALUCINES', 108, 28); x.fillText('SHOP', 108, 56);
   t('700 30px Inter, sans-serif', p.marca, 108);

@@ -25,6 +25,12 @@ export async function imprimir(lienzos, clase) {
 
 let logo;   // se carga una vez
 export const cargarLogo = () => logo ??= new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { logo = null; ok(null); }; i.src = 'img/logo.jpg'; });
+// A un solo tono, para impresoras térmicas: el rosa saldría como mancha.
+export function aUnTono(x, x0, y0, w, alto) {
+  const d = x.getImageData(x0, y0, w, alto);
+  for (let i = 0; i < d.data.length; i += 4) d.data.fill(d.data[i] * .3 + d.data[i + 1] * .59 + d.data[i + 2] * .11 < 175 ? 0 : 255, i, i + 3);
+  x.putImageData(d, x0, y0);
+}
 export function lienzo(w, alto) {
   const c = h('canvas', { width: w, height: alto }), x = c.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, w, alto); x.fillStyle = '#000'; x.textBaseline = 'top';

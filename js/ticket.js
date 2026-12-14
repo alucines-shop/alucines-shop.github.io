@@ -3,7 +3,7 @@ import { h, avisar } from './ui.js';
 import { icono } from './iconos.js';
 import { pesos } from './dinero.js';
 import { METODOS, folioCorto } from './venta-paquete.js';
-import { enlaceWhatsApp, compartirImagen, imprimir, cargarLogo, lienzo, renglones } from './compartir.js';
+import { enlaceWhatsApp, compartirImagen, imprimir, cargarLogo, aUnTono, lienzo, renglones } from './compartir.js';
 
 const fecha = v => new Date(v.creado?.toMillis ? v.creado.toMillis() : v.creado || Date.now()).toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' });
 // Lo mismo en la imagen y en el texto: [concepto, monto]
@@ -20,7 +20,7 @@ export const textoTicket = v => ['*Alucines Shop*', `Ticket ${folioCorto(v.id)} 
   ...v.lineas.map(l => `${l.desc} · talla ${l.talla}: ${pesos(l.precioCent)}`), '',
   ...cuentas(v).map(([k, c]) => k === 'TOTAL' ? `*Total: ${c}*` : `${k}: ${c}`), '', '¡Gracias por tu compra!'].join('\n');
 
-export async function dibujarTicket(v) {
+export async function dibujarTicket(v, unTono = false) {
   const logo = await cargarLogo(), W = 576, M = 24, ancho = W - 2 * M;
   const [, medir] = lienzo(W, 10); medir.font = '600 24px Inter, sans-serif';
   const lineas = v.lineas.map(l => ({ l, r: renglones(medir, l.desc, ancho - 170) })), c = cuentas(v);
@@ -30,7 +30,7 @@ export async function dibujarTicket(v) {
   const centro = (t, font, dy) => { x.font = font; x.textAlign = 'center'; x.fillText(t, W / 2, y); y += dy; };
   const dos = (a, b, font, dy) => { x.font = font; x.textAlign = 'left'; x.fillText(a, M, y); x.textAlign = 'right'; x.fillText(b, W - M, y); y += dy; };
   const raya = () => { x.fillRect(M, y, ancho, 2); y += 18; };
-  if (logo) { x.save(); x.beginPath(); x.arc(W / 2, y + 60, 60, 0, 7); x.clip(); x.drawImage(logo, W / 2 - 60, y, 120, 120); x.restore(); }
+  if (logo) { x.save(); x.beginPath(); x.arc(W / 2, y + 60, 60, 0, 7); x.clip(); x.drawImage(logo, W / 2 - 60, y, 120, 120); x.restore(); if (unTono) aUnTono(x, W / 2 - 60, y, 120, 120); }
   y += 132;
   centro('ALUCINES SHOP', '700 34px Outfit, sans-serif', 42); centro('San Martín Texmelucan, Puebla', '400 22px Inter, sans-serif', 40);
   dos(`Ticket ${folioCorto(v.id)}`, fecha(v), '400 22px Inter, sans-serif', 36); raya();
@@ -40,12 +40,12 @@ export async function dibujarTicket(v) {
   }
   raya();
   for (const [k, m] of c) dos(k, m, k === 'TOTAL' ? '700 30px Inter, sans-serif' : '400 24px Inter, sans-serif', 38);
-  y += 18; centro('¡Gracias por tu compra!', '600 24px Inter, sans-serif', 34); centro('Este ticket no es factura', '400 20px Inter, sans-serif', 0);
+  y += 18; centro('¡Gracias por tu compra!', '600 24px Inter, sans-serif', 34); centro('No es comprobante fiscal', '400 20px Inter, sans-serif', 0);
   return lz;
 }
 export function botonesTicket(v, tel) {
   const b = (ico, txt, fn) => h('button', { type: 'button', class: 'btn btn--secundario', onclick: async () => {
-    try { await fn(await dibujarTicket(v)); } catch (e) { console.warn(e); avisar('No se pudo preparar el ticket.', true); } } }, icono(ico), txt);
+    try { await fn(await dibujarTicket(v, ico === 'printer')); } catch (e) { console.warn(e); avisar('No se pudo preparar el ticket.', true); } } }, icono(ico), txt);
   return h('div', { class: 'grupo-btns botones-ticket' }, enlaceWhatsApp(tel, textoTicket(v)),
     b('share-2', 'Imagen', l => compartirImagen(l, `ticket-${folioCorto(v.id)}.png`)), b('printer', 'Imprimir', l => imprimir([l], 'ticket')));
 }

@@ -24,16 +24,18 @@ export function escanear(titulo, alLeer) {
   const video = h('video', { class: 'escaner-video', playsinline: true }); video.muted = true;
   const dice = h('p', { class: 'cambio', role: 'status' }, 'Abriendo la cámara…');
   const leer = texto => {
-    const codigo = String(texto).trim().toUpperCase().slice(0, 20); if (!codigo) return;
-    const r = alLeer(codigo);
+    const codigo = String(texto).trim().toUpperCase(); if (!codigo) return;
+    const r = /^AL-[A-Z0-9]{6}$/.test(codigo) ? alLeer(codigo) : { ok: false, txt: 'Ese código no es de una etiqueta de la tienda.' };
     dice.className = 'cambio ' + (r.ok ? 'cambio--ok' : 'cambio--mal'); dice.textContent = r.txt;
     navigator.vibrate?.(r.ok ? 60 : [60, 60, 60]);
   };
   const i = h('input', { id: 'e-codigo', maxlength: 20, autocomplete: 'off', autocapitalize: 'characters', placeholder: 'AL-XXXXXX' });
   const form = h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); leer(i.value); i.value = ''; } },
     h('div', { class: 'campo boton-espacio' }, h('label', { for: 'e-codigo' }, '¿No lo lee? Escribe el código'), h('div', { class: 'en-linea' }, i, h('button', { type: 'submit', class: 'btn btn--secundario' }, icono('check'), 'Usar'))));
+  const alOcultar = () => { if (document.hidden) hoja.cerrar(); };   // al cambiar de app se apaga la cámara
+  document.addEventListener('visibilitychange', alOcultar);
   hoja.abrir(titulo, [h('div', { class: 'escaner' }, video, h('div', { class: 'escaner-marco', 'aria-hidden': 'true' })), dice, form],
-    [h('button', { type: 'button', class: 'btn btn--primario', onclick: hoja.cerrar }, 'Listo')], () => { abierta = false; apagar(); });
+    [h('button', { type: 'button', class: 'btn btn--primario', onclick: hoja.cerrar }, 'Listo')], () => { abierta = false; apagar(); document.removeEventListener('visibilitychange', alOcultar); });
   (async () => {
     flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
     if (!abierta) return apagar();
