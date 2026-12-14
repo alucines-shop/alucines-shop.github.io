@@ -186,3 +186,5 @@ a.btn { text-decoration: none; }
   .imprime-carta img { display: inline-block !important; width: 50mm; height: 30mm; outline: .2mm dashed #999; outline-offset: -.1mm; break-inside: avoid; }
 }
 .fila-dato .chip.dinero { font-size: var(--texto-14, 14px); white-space: nowrap; }
+.hoja-pie { flex-wrap: wrap; }
+@media (max-width: 359px) { .btn-escanear span { display: none; } }

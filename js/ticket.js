@@ -7,23 +7,25 @@ import { enlaceWhatsApp, compartirImagen, imprimir, cargarLogo, aUnTono, lienzo,
 
 const fecha = v => new Date(v.creado?.toMillis ? v.creado.toMillis() : v.creado || Date.now()).toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' });
 // Lo mismo en la imagen y en el texto: [concepto, monto]
-function cuentas(v) {
+// saldo (solo al terminar la venta): lo que debe en total ese día; al volver a sacar el ticket ya no se sabe y no se pone.
+function cuentas(v, saldo) {
   const debe = v.totalCent - v.pagadoCent;
   return [
     v.descuentoCent > 0 && ['Subtotal', pesos(v.subtotalCent)], v.descuentoCent > 0 && ['Descuento', '−' + pesos(v.descuentoCent)],
     ['TOTAL', pesos(v.totalCent)],
     ...Object.entries(v.pagos).map(([k, c]) => [`Pagado en ${METODOS[k].toLowerCase()}`, pesos(c)]),
     debe > 0 && ['Queda a cuenta', pesos(debe)], debe < 0 && ['Queda a tu favor', pesos(-debe)],
+    saldo != null && [saldo < 0 ? 'Tu saldo a favor hoy' : 'Tu saldo hoy', pesos(Math.abs(saldo))],
   ].filter(Boolean);
 }
-export const textoTicket = v => ['*Alucines Shop*', `Ticket ${folioCorto(v.id)} · ${fecha(v)}`, '',
+export const textoTicket = (v, saldo) => ['*Alucines Shop*', `Ticket ${folioCorto(v.id)} · ${fecha(v)}`, '',
   ...v.lineas.map(l => `${l.desc} · talla ${l.talla}: ${pesos(l.precioCent)}`), '',
-  ...cuentas(v).map(([k, c]) => k === 'TOTAL' ? `*Total: ${c}*` : `${k}: ${c}`), '', '¡Gracias por tu compra!'].join('\n');
+  ...cuentas(v, saldo).map(([k, c]) => k === 'TOTAL' ? `*Total: ${c}*` : `${k}: ${c}`), '', '¡Gracias por tu compra!'].join('\n');
 
-export async function dibujarTicket(v, unTono = false) {
+export async function dibujarTicket(v, saldo, unTono = false) {
   const logo = await cargarLogo(), W = 576, M = 24, ancho = W - 2 * M;
   const [, medir] = lienzo(W, 10); medir.font = '600 24px Inter, sans-serif';
-  const lineas = v.lineas.map(l => ({ l, r: renglones(medir, l.desc, ancho - 170) })), c = cuentas(v);
+  const lineas = v.lineas.map(l => ({ l, r: renglones(medir, l.desc, ancho - 170) })), c = cuentas(v, saldo);
   const alto = 324 + lineas.reduce((a, x) => a + x.r.length * 30 + 44, 0) + c.length * 38 + 100;
   const [lz, x] = lienzo(W, alto);
   let y = 24;
@@ -43,9 +45,9 @@ export async function dibujarTicket(v, unTono = false) {
   y += 18; centro('¡Gracias por tu compra!', '600 24px Inter, sans-serif', 34); centro('No es comprobante fiscal', '400 20px Inter, sans-serif', 0);
   return lz;
 }
-export function botonesTicket(v, tel) {
+export function botonesTicket(v, tel, saldo) {
   const b = (ico, txt, fn) => h('button', { type: 'button', class: 'btn btn--secundario', onclick: async () => {
-    try { await fn(await dibujarTicket(v, ico === 'printer')); } catch (e) { console.warn(e); avisar('No se pudo preparar el ticket.', true); } } }, icono(ico), txt);
-  return h('div', { class: 'grupo-btns botones-ticket' }, enlaceWhatsApp(tel, textoTicket(v)),
+    try { await fn(await dibujarTicket(v, saldo, ico === 'printer')); } catch (e) { console.warn(e); avisar('No se pudo preparar el ticket.', true); } } }, icono(ico), txt);
+  return h('div', { class: 'grupo-btns botones-ticket' }, enlaceWhatsApp(tel, textoTicket(v, saldo)),
     b('share-2', 'Imagen', l => compartirImagen(l, `ticket-${folioCorto(v.id)}.png`)), b('printer', 'Imprimir', l => imprimir([l], 'ticket')));
 }

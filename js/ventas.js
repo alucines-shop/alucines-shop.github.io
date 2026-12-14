@@ -117,7 +117,7 @@ export function vista() {
       h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: () => { rehacer = null; carro = []; ctx.pintar(); } }, 'Dejar para después'))),
     h('div', { class: 'barra-busqueda' },
       h('div', { class: 'en-linea' }, h('label', { class: 'buscador buscador--crece' }, h('span', { class: 'solo-lector' }, 'Buscar por marca, modelo, talla o código'), icono('search'), buscar),
-        boton('secundario', 'scan-qr-code', 'Escanear', () => escanear('Escanear para vender', agregarCodigo))),
+        h('button', { type: 'button', class: 'btn btn--secundario btn-escanear', 'aria-label': 'Escanear', onclick: () => escanear('Escanear para vender', agregarCodigo) }, icono('scan-qr-code'), h('span', null, 'Escanear'))),
       tipos.length > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), tipos.map(([k, t]) => filtro(k, t.n)))),
     grid,
     lineas.length > 0 && h('div', { class: 'hueco-carrito' }),
@@ -236,7 +236,7 @@ function cobro() {
       hoja.abrir('Venta guardada', [vacio('circle-check-big', `Folio ${folioCorto(id)}`, `${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}`,
         cambio > 0 && h('p', { class: 'cambio' }, `Cambio: ${pesos(cambio)}`),
         debe !== 0 && h('p', null, `${c.nombre} ${Clientas.textoSaldo(c.saldoCent + debe)}.`),
-        botonesTicket(v, c?.tel),
+        botonesTicket(v, c?.tel, debe ? c.saldoCent + debe : null),
         !navigator.onLine && h('p', null, 'Sin conexión: se sube sola cuando vuelva el internet.'))],
       [h('button', { type: 'button', class: 'btn btn--primario', onclick: hoja.cerrar }, 'Listo')]);
     } catch (e) { console.warn(e); avisar(e.message || 'No se pudo cobrar. Intenta otra vez.', true); }
