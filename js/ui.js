@@ -18,9 +18,9 @@ export function h(tag, attrs, ...kids) {
 }
 
 // Mensajito flotante (toast). deshacer = función: agrega el botón "Deshacer" y dura más.
-export function avisar(txt, error = false, deshacer = null) {
+export function avisar(txt, error = false, deshacer = null, ico = null) {
   const t = h('div', { class: 'toast ' + (error ? 'toast--error' : 'toast--ok') },
-    icono(error ? 'circle-alert' : 'circle-check-big'), h('span', null, txt),
+    icono(ico || (error ? 'circle-alert' : 'circle-check-big')), h('span', null, txt),
     deshacer && h('button', { type: 'button', class: 'btn btn--fantasma btn--chico toast-accion', onclick: () => { t.remove(); deshacer(); } }, 'Deshacer'));
   $('#toasts').append(t);
   setTimeout(() => { t.classList.add('sale'); setTimeout(() => t.remove(), 260); }, deshacer ? 8000 : 4500);   // al menos 4 s: da tiempo de leerlo mientras se escanea

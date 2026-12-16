@@ -32,10 +32,11 @@ export function escanear(titulo, alLeer) {
   const apagar = () => { flujo?.getTracks().forEach(t => t.stop()); flujo = null; };
   const i = h('input', { id: 'e-codigo', maxlength: 24, autocomplete: 'off', autocapitalize: 'characters', inputmode: 'text', placeholder: 'Código de barras' });
   const franja = h('button', { type: 'button', class: 'aviso aviso--info escaneando', onclick: () => i.focus() });
+  let tocado = false;   // en el celular, antes del primer uso se invita a escribir o escanear
   const pintarFranja = listo => franja.replaceChildren(icono('scan-barcode'),
-    h('span', null, listo ? 'Listo para escanear · apunta el lector al código' : 'Toca aquí para seguir escaneando'));
+    h('span', null, listo ? 'Listo para escanear · apunta el lector al código' : tocado ? 'Toca aquí para seguir escaneando' : 'Toca aquí para escribir o escanear'));
   pintarFranja(true);
-  i.addEventListener('focus', () => pintarFranja(true));
+  i.addEventListener('focus', () => { tocado = true; pintarFranja(true); });
   i.addEventListener('blur', () => pintarFranja(false));
   const dice = h('p', { class: 'cambio', role: 'status', 'aria-live': 'polite', hidden: true });
   const decir = (ok, txt) => { dice.hidden = false; dice.className = 'cambio ' + (ok ? 'cambio--ok' : 'cambio--mal'); dice.textContent = txt; };

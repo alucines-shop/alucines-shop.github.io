@@ -13,7 +13,7 @@ export function digitoOk(d) {
 export function normalizar(texto) {
   let c = String(texto ?? '').trim().toUpperCase().replace(/\s+/g, '');
   if (!c) return { ok: false, txt: '' };
-  if (!/^[A-Z0-9-]{1,20}$/.test(c)) return { ok: false, txt: 'Ese código tiene letras o signos que no son de una etiqueta.' };
+  if (!/^[A-Z0-9-]{1,20}$/.test(c)) return { ok: false, txt: 'Ese código no parece de barras: solo letras sin acento, números y guion.' };
   if (/^\d+$/.test(c)) {
     if (![8, 12, 13, 14].includes(c.length) || !digitoOk(c)) return { ok: false, txt: 'Código incompleto: vuelve a escanearlo.' };
     if (c.length === 13 && c[0] === '0') c = c.slice(1);

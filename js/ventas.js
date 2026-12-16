@@ -70,7 +70,7 @@ function agregar(p, talla) {
 // Código de barras leído con la cámara, o con el lector / tecleado en el buscador.
 function agregarCodigo(codigo) {
   const l = Inv.porCodigo(codigo), libres = l.filter(({ x }) => x.estado === 'disponible' && !carro.includes(x.id)), de = libres[0] || l[0];
-  if (!de) return { ok: false, txt: `No encontré ese código · ${codigo}` };
+  if (!de) return { ok: false, txt: `No encontré ese código · ${codigo}`, ico: 'search-x' };
   const txt = `${de.p.marca} ${de.p.modelo}, talla ${de.x.talla}`;
   if (!libres.length) return { ok: false, txt: l.some(({ x }) => carro.includes(x.id)) ? `Ya están en la venta todas las de ${txt}` : `Está apartada: ${txt}` };
   if (carro.length >= MAX_LINEAS) return { ok: false, txt: `Máximo ${MAX_LINEAS} piezas por venta.` };
@@ -119,7 +119,7 @@ export function vista() {
       e.preventDefault(); ver.q = '';
       const r = n.ok ? agregarCodigo(n.codigo) : { ok: false, txt: n.txt };
       ctx.pintar();
-      if (r) { avisar(r.txt, !r.ok); document.querySelector('#v-buscar')?.focus(); }   // listo para la siguiente prenda
+      if (r) { avisar(r.txt, !r.ok, null, r.ok ? null : r.ico); document.querySelector('#v-buscar')?.focus(); }   // listo para la siguiente prenda
     }, id: 'v-buscar' });
   const tipos = Object.entries(Inv.TIPOS).filter(([k]) => k === ver.tipo || conPiezas.some(p => p.tipo === k));
   const filtro = (k, txt) => h('button', { type: 'button', class: 'filtro', 'aria-pressed': String(ver.tipo === k), onclick: () => { ver.tipo = k; ctx.pintar(); } }, txt);
