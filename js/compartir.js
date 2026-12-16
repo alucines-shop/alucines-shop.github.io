@@ -16,7 +16,7 @@ export async function compartirImagen(lienzo, nombre) {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-// clase: 'ticket' | 'rollo' (etiqueta 50×30 mm, una por hoja) | 'carta' (hoja con 32 etiquetas)
+// clase: 'ticket' (la regla de impresión vive en app.css: .imprime-ticket)
 export async function imprimir(lienzos, clase) {
   const imgs = lienzos.map(l => h('img', { src: l.toDataURL('image/png'), alt: '' }));
   const zona = document.getElementById('impresion');

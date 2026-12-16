@@ -253,7 +253,10 @@ function seed(como) {
    ['pantalon', 'True Religion', 'Pantalón Ricky straight', 'Azul', 185000, []]].forEach(([tipo, marca, modelo, color, precioCent, tallas], i) => {
     const pid = 'demo-p' + i;
     productos[pid] = { tipo, marca, modelo, color, precioCent, fotoMini: null, activo: true, creadoPor: 'demo-admin' };
-    tallas.forEach((talla, j) => { piezas[`${pid}-${j}`] = { productoId: pid, codigo: `AL-DEMO${i}${j}`, talla, color, costoCent: Math.round(precioCent * 0.45), estado: j === 3 ? 'apartada' : 'disponible', creadoPor: 'demo-admin' }; });
+    // Códigos UPC de prueba (uno por producto y talla, como los de fábrica: 4000000{i}{talla}+dígito); el perfume queda con uno viejo AL-.
+    const upc = talla => { const b = '4000000' + String(i).padStart(2, '0') + String(tallas.indexOf(talla)).padStart(2, '0');
+      const s = [...b].reduce((a, d, k) => a + +d * (k % 2 ? 1 : 3), 0); return b + (10 - s % 10) % 10; };
+    tallas.forEach((talla, j) => { piezas[`${pid}-${j}`] = { productoId: pid, codigo: i === 3 ? `AL-DEMO${i}${j}` : upc(talla), talla, color, costoCent: Math.round(precioCent * 0.45), estado: j === 3 ? 'apartada' : 'disponible', creadoPor: 'demo-admin' }; });
   });
   const clientes = {};
   [['Karla Méndez', '2481112233', 289000], ['Fernanda Ríos', '', 169000], ['Ana Lucía Pérez', '2489998877', -35000], ['Marisol Cruz', '', 0]].forEach(([nombre, tel, saldoCent], i) => {

@@ -143,7 +143,7 @@ button.barra-carrito { border: 0; font: inherit; font-weight: var(--peso-fuerte)
 .estado-venta { display: flex; align-items: center; gap: var(--espacio-2); margin-bottom: var(--espacio-3); }
 .otros-pagos { margin: var(--espacio-2) 0 var(--espacio-3); font-size: var(--texto-14); }
 
-/* ===== Clientas, etiquetas y ticket (0.9.0) ===== */
+/* ===== Clientas, lector de códigos y ticket ===== */
 .buscador--crece { flex: 1; min-width: 0; }
 .encabezado:has(.buscador) { align-items: center; flex-wrap: nowrap; }
 .buscador--crece .entrada { width: 100%; }
@@ -167,23 +167,24 @@ a.btn { text-decoration: none; }
 .escaner-marco { position: absolute; inset: 18%; border: 3px solid var(--color-marca); border-radius: var(--radio); }
 .cambio--ok { color: var(--color-ok); background: var(--tinte-ok); }
 .cambio--mal { color: var(--color-error); background: var(--tinte-error); }
-.etiqueta-muestra { margin-top: var(--espacio-5); min-height: 120px; }
-.etiqueta-muestra canvas { display: block; width: min(100%, 360px); height: auto; margin: 0 auto var(--espacio-3); border-radius: var(--radio-chico); }
+/* Lector de códigos (0.10.0): franja "Listo para escanear" con pulso suave solo de opacidad. */
+.escaneando { width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--color-texto); margin-bottom: var(--espacio-3); }
+.escaneando .ico { animation: pulso-lector 1.6s ease-in-out infinite; }
+@keyframes pulso-lector { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .escaneando .ico { animation: none; } }
+#e-codigo, #p-codigo { border-color: var(--color-marca-fuerte); font-variant-numeric: tabular-nums; }
+.lista-elegir { display: grid; gap: var(--espacio-2); margin-top: var(--espacio-3); }
+.lista-elegir .vitrina { width: 48px; height: 48px; flex: none; }
+.ultimo-escaneo { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-3); margin-bottom: var(--espacio-4); }
+.ultimo-escaneo b { font-size: var(--texto-20); }
 
 #impresion { display: none; }
-@page rollo { size: 50mm 30mm; margin: 0; }
-@page carta { size: letter; margin: 7mm; }
 @media print {
   body > :not(#impresion) { display: none !important; }
   html, body { background: #fff !important; min-height: 0; }
   #impresion { display: block; }
   #impresion img { display: block; }
   .imprime-ticket img { width: 72mm; }
-  .imprime-rollo { page: rollo; }
-  .imprime-rollo img { width: 50mm; height: 30mm; break-after: page; }
-  .imprime-rollo img:last-child { break-after: auto; }
-  .imprime-carta { page: carta; font-size: 0; }
-  .imprime-carta img { display: inline-block !important; width: 50mm; height: 30mm; outline: .2mm dashed #999; outline-offset: -.1mm; break-inside: avoid; }
 }
 .fila-dato .chip.dinero { font-size: var(--texto-14, 14px); white-space: nowrap; }
 .hoja-pie { flex-wrap: wrap; }

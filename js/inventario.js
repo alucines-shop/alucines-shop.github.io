@@ -7,6 +7,8 @@ import { pesos, aCent } from './dinero.js';
 import { diaDe } from './fechas.js';
 import * as P from './pendientes.js';
 import { fotoMini, esFotoMini } from './fotos.js';
+import { normalizar } from './codigo.js';
+import { escanear } from './escaner.js';
 
 export const TIPOS = {
   tenis: { n: 'Tenis', ico: 'footprints', tallas: ['22', '22.5', '23', '23.5', '24', '24.5', '25', '25.5', '26', '26.5', '27', '27.5', '28', '28.5', '29', '30'] },
@@ -53,7 +55,7 @@ export function tallasDe(p) {
 export const activos = () => S.productos.filter(p => p.activo !== false)
   .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
 export const piezaViva = id => S.piezas.find(x => x.id === id);
-// [{ x: pieza, p: producto }] de lo que está en la tienda, en el orden del inventario (para etiquetas y conteo).
+// [{ x: pieza, p: producto }] de lo que está en la tienda, en el orden del inventario (para vender por código y contar).
 export const piezasEnTienda = (conApartadas = false) => activos().flatMap(p => [...tallasDe(p).values()].flatMap(t => t.piezas)
   .filter(x => x.estado === 'disponible' || (conApartadas && x.estado === 'apartada')).map(x => ({ x, p })));
 export const porCodigo = codigo => piezasEnTienda(true).filter(({ x }) => x.codigo === codigo);
@@ -110,7 +112,9 @@ export function vista() {
   return [
     h('div', { class: 'encabezado' },
       h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Mostrar' }, seg('disp', 'Disponibles', disp.length), seg('agot', 'Agotados', agot.length)),
-      h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar')),
+      h('div', { class: 'grupo-btns' },
+        h('button', { type: 'button', class: 'btn btn--secundario', onclick: escanearAlta }, icono('scan-barcode'), 'Escanear código'),
+        h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar'))),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar en inventario'), icono('search'), buscar),
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), Object.entries(TIPOS).map(([k, t]) => filtro(k, t.n)))),
@@ -143,7 +147,6 @@ function abrirProducto(p) {
       admin && dato('Ganancia por pieza', costo == null ? '—' : pesos(p.precioCent - costo))),
     admin && piezas.some(x => x.estado === 'disponible') && quitarPieza(p, tallas),
   ], [
-    disponibles(p) > 0 && h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => ctx.verEtiquetas(p) }, icono('tag'), 'Etiquetas'),
     admin && h('button', { type: 'button', class: 'btn btn--peligro', onclick: () => aPapelera(p) }, icono('trash-2'), 'Papelera'),
     h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => formulario(p) }, icono('pencil'), 'Editar'),
   ]);
@@ -207,8 +210,63 @@ export function papelera() {
     } }, icono('refresh-cw'), 'Recuperar')))))];
 }
 
+// ===== Agregar con el código de barras de la prenda =====
+// Pieza nueva (+ su renglón del kardex). Sin código de fábrica, la pieza lleva el suyo: AL- + últimas 6 letras del id.
+function opsPieza(pid, talla, color, codigo, costoCent, dia) {
+  const { store } = ctx, id = store.newId('piezas');
+  return [{ t: 'set', c: 'piezas', id, data: { productoId: pid, codigo: codigo || 'AL-' + id.slice(-6).toUpperCase(), talla, color,
+    costoCent, estado: 'disponible', compraId: null, fechaEntrada: store.ahora(), dia } },
+    { t: 'set', c: 'movimientos', id: null, data: { tipo: 'entrada_compra', cant: 1, piezaId: id, productoId: pid, talla, compraId: null, motivo: 'Alta sin compra', dia } }];
+}
+// [{ p, talla, x }] distintos (producto + talla) que ya usan ese código en la tienda.
+function usosDe(codigo) {
+  const r = new Map();
+  for (const x of S.piezas) { const p = x.codigo === codigo && producto(x.productoId);
+    if (p && p.activo !== false && !r.has(p.id + '|' + x.talla)) r.set(p.id + '|' + x.talla, { p, talla: String(x.talla), x }); }
+  return [...r.values()];
+}
+const nombre = p => [p.marca, p.modelo, p.color].filter(Boolean).join(' ');
+let sinPreguntar = false;   // "No preguntar en esta sesión": se olvida al recargar la app
+
+function escanearAlta() { escanear('Agregar con código', alLeerAlta); }
+function alLeerAlta(codigo) {
+  const u = usosDe(codigo);
+  if (!u.length) { codigoNuevo(codigo); return null; }
+  if (u.length === 1 && sinPreguntar) return sumarUna(u[0], codigo);
+  // Una coincidencia: se confirma (o no, si así lo pidió). Varias: se elige; nunca se toma la primera en silencio.
+  const marca = h('input', { type: 'checkbox', id: 'a-sinpreg' });
+  const elegir = z => { sinPreguntar = u.length === 1 && marca.checked; const r = sumarUna(z, codigo); escanearAlta(); avisar(r.txt); };
+  hoja.abrir(u.length === 1 ? 'Sumar 1 pieza' : 'Ese código está en varios productos', [
+    h('p', null, u.length === 1 ? 'Ese código ya está en tu inventario:' : 'Elige a cuál le sumas la pieza:'),
+    h('div', { class: 'lista-elegir' }, u.map(z => h('button', { type: 'button', class: 'fila fila--caja', onclick: () => elegir(z) },
+      vitrina(z.p), h('div', { class: 'fila-texto' }, h('b', null, nombre(z.p)), h('span', null, `Talla ${z.talla} · ${tallasDe(z.p).get(z.talla)?.disp || 0} disponibles`)), icono('plus')))),
+    u.length === 1 && h('label', { class: 'marca', for: 'a-sinpreg' }, marca, 'No preguntar en esta sesión'),
+  ], [h('button', { type: 'button', class: 'btn btn--fantasma', onclick: escanearAlta }, 'Cancelar'),
+    u.length === 1 && h('button', { type: 'button', class: 'btn btn--primario', onclick: () => elegir(u[0]) }, icono('plus'), 'Sumar')]);
+  return null;
+}
+function sumarUna({ p, talla, x }, codigo) {
+  const ahora = (tallasDe(p).get(talla)?.disp || 0) + 1;   // antes de guardar: la lista se actualiza sola al guardar
+  const ops = opsPieza(p.id, talla, x.color || p.color || '', codigo, x.costoCent || 0, diaDe());
+  P.guardarConPendiente(ctx.store, ops, { tipo: 'Más piezas', texto: `${nombre(p)} · talla ${talla} · 1 pieza` });
+  return { ok: true, txt: `+1 · ${nombre(p)} · talla ${talla} · ahora ${ahora}` };
+}
+function codigoNuevo(codigo) {
+  const lista = h('div', { class: 'lista-elegir' });
+  const q = h('input', { class: 'entrada', type: 'search', placeholder: 'Marca o modelo', 'aria-label': 'Buscar producto', oninput: () => llenar() });
+  const llenar = () => lista.replaceChildren(...activos().filter(p => coincide(p, q.value)).slice(0, 30).map(p =>
+    h('button', { type: 'button', class: 'fila fila--caja', onclick: () => formulario(p, codigo) }, vitrina(p), h('div', { class: 'fila-texto' }, h('b', null, nombre(p)), h('span', null, pesos(p.precioCent))))));
+  const otro = h('details', { class: 'tecnico' }, h('summary', null, 'Es de un producto que ya tengo'), h('label', { class: 'buscador' }, icono('search'), q), lista);
+  llenar();
+  hoja.abrir('Código nuevo', [
+    h('div', { class: 'aviso aviso--info' }, icono('package-plus'), h('div', null, h('b', null, 'Código nuevo · llena el producto'), h('p', { class: 'num' }, codigo))),
+    otro,
+  ], [h('button', { type: 'button', class: 'btn btn--fantasma', onclick: escanearAlta }, 'Cancelar'),
+    h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null, codigo) }, icono('package-plus'), 'Producto nuevo')]);
+}
+
 // ===== Agregar / editar =====
-function formulario(p) {
+function formulario(p, codigo = '') {
   const nuevo = !p, admin = ctx.esAdmin();
   let tipo = p?.tipo || '', foto = esFotoMini(p?.fotoMini) ? p.fotoMini : null;
   const cant = Object.create(null);   // talla → cuántas piezas nuevas (sin prototipo: "constructor" es una talla más)
@@ -220,6 +278,10 @@ function formulario(p) {
   const iPrecio = h('input', { id: 'p-precio', inputmode: 'decimal', autocomplete: 'off', value: p ? String(p.precioCent / 100) : '' });
   const iCosto = h('input', { id: 'p-costo', inputmode: 'decimal', autocomplete: 'off' });
   const iOtra = h('input', { id: 'p-otra', maxlength: 12, autocomplete: 'off', placeholder: 'Ej. 31 o 75 ml' });
+  // Código de barras de la etiqueta: si viene del escáner queda fijo (con "Cambiar"); sin él, cada pieza lleva su AL-.
+  const iCodigo = h('input', { id: 'p-codigo', maxlength: 24, autocomplete: 'off', value: codigo, readonly: !!codigo, placeholder: 'Escanéalo o escríbelo (opcional)',
+    onkeydown: e => { if (e.key === 'Enter') e.preventDefault(); } });   // el Enter del lector no guarda el formulario
+  const cambiar = codigo && h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => { iCodigo.readOnly = false; cambiar.hidden = true; iCodigo.select(); } }, icono('pencil'), 'Cambiar');
 
   // Tipo (botones de opción); al cambiarlo cambian las tallas sugeridas
   const gTipo = h('div', { class: 'opciones', role: 'group', 'aria-labelledby': 'p-tipo-et', id: 'p-tipo', tabindex: '-1' });
@@ -265,6 +327,7 @@ function formulario(p) {
     campo('p-precio', 'Precio de venta', h('div', { class: 'entrada-con-prefijo' }, h('span', null, '$'), iPrecio)),
     h('div', { class: 'campo' }, h('span', { class: 'etiqueta' }, 'Foto'), prev, iFoto),
     h('p', { class: 'rotulo rotulo--espacio' }, nuevo ? 'Piezas que tienes' : 'Agregar más piezas (opcional)'),
+    campo('p-codigo', 'Código de barras de la etiqueta', h('div', { class: 'en-linea' }, iCodigo, cambiar), 'Va con una sola talla: para otra talla, escanea su etiqueta.'),
     gSug,
     h('div', { class: 'campo' }, h('label', { for: 'p-otra' }, 'Otra talla'), h('div', { class: 'en-linea' }, iOtra,
       h('button', { type: 'button', class: 'btn btn--secundario', onclick: otra }, icono('plus'), 'Agregar'))),
@@ -276,7 +339,9 @@ function formulario(p) {
   function guardar() {
     const tope = c => c != null && c <= MAX_CENT ? c : null;   // centavos con tope; null = mal escrito o demasiado grande
     const precio = tope(aCent(iPrecio.value)), costo = iCosto.value.trim() ? tope(aCent(iCosto.value)) : 0, n = total();
+    const cod = iCodigo.value.trim() ? normalizar(iCodigo.value) : { ok: true, codigo: '' };
     const ok = revisarCampos(form, [
+      [iCodigo, !cod.ok ? cod.txt : cod.codigo && Object.keys(cant).length > 1 ? 'Un código es de una sola talla: deja solo una, o guarda y escanea la etiqueta de la otra.' : ''],
       [gTipo, tipo ? '' : 'Elige el tipo.'],
       [iMarca, iMarca.value.trim() ? '' : 'Escribe la marca.'],
       [iModelo, iModelo.value.trim() ? '' : 'Escribe el modelo o una descripción corta.'],
@@ -285,17 +350,14 @@ function formulario(p) {
       ...(admin ? [[iCosto, costo == null ? 'Revisa el costo: solo números, hasta $999,999.99.' : '']] : []),
     ]);
     if (!ok) return;
+    // El mismo código en OTRO producto confundiría ventas y conteos: se avisa antes de guardar.
+    const otros = cod.codigo && n ? usosDe(cod.codigo).filter(z => z.p.id !== p?.id) : [];
+    if (otros.length && !confirm(`Ese código ya está en ${nombre(otros[0].p)}, talla ${otros[0].talla}.\n¿Seguro que esta pieza es otro producto?`)) return;
     const { store } = ctx, dia = diaDe();
     const datos = { tipo, marca: iMarca.value.trim(), modelo: iModelo.value.trim(), color: iColor.value.trim(), precioCent: precio, fotoMini: esFotoMini(foto) ? foto : null };
     const pid = p?.id || store.newId('productos');
     const ops = [nuevo ? { t: 'set', c: 'productos', id: pid, data: { ...datos, activo: true, dia } } : { t: 'update', c: 'productos', id: pid, data: datos }];
-    for (const [t, k] of Object.entries(cant)) for (let i = 0; i < k; i++) {
-      const id = store.newId('piezas');
-      // shortcut: código = últimas 6 letras del id (único y sirve sin internet), no consecutivo; T19 decide si las etiquetas lo piden consecutivo.
-      ops.push({ t: 'set', c: 'piezas', id, data: { productoId: pid, codigo: 'AL-' + id.slice(-6).toUpperCase(), talla: t, color: datos.color,
-        costoCent: costo || 0, estado: 'disponible', compraId: null, fechaEntrada: store.ahora(), dia } });
-      ops.push({ t: 'set', c: 'movimientos', id: null, data: { tipo: 'entrada_compra', cant: 1, piezaId: id, productoId: pid, talla: t, compraId: null, motivo: 'Alta sin compra', dia } });
-    }
+    for (const [t, k] of Object.entries(cant)) for (let i = 0; i < k; i++) ops.push(...opsPieza(pid, t, datos.color, cod.codigo, costo || 0, dia));
     const texto = `${datos.marca} ${datos.modelo}`;
     if (n) P.guardarConPendiente(store, ops, { tipo: nuevo ? 'Alta de producto' : 'Más piezas', texto: `${texto} · ${n} pieza${n > 1 ? 's' : ''}` });
     else store.commit(ops).catch(e => { console.warn(e); avisar('No se pudo guardar el cambio. Intenta otra vez.', true); });

@@ -2,6 +2,14 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.10.0 — 2026-12-16 (lector de códigos de barras)
+- Se usan los códigos de barras de fábrica de las prendas (UPC/EAN) con el lector USB de la laptop o con la cámara (Android con el lector del navegador; iPhone con `js/vendor/barcode-detector-3.2.6`, que se baja la primera vez que se usa).
+- Inventario → Escanear código: si el código ya existe suma 1 pieza (con confirmación o "No preguntar en esta sesión"); si es nuevo abre el producto con el código puesto, o se agrega a uno que ya existe. Un código = una talla. Avisa si el código ya está en otro producto.
+- Vender: el buscador recibe el lector ("Escanea o busca") y el foco vuelve solo; si el código está en varios productos se elige.
+- Contar inventario: cada escaneo cuenta una pieza más de ese código, con tarjeta del último y botón − para corregir.
+- Se quitaron las etiquetas QR propias (etiquetas.js, qr.js y jsQR). Las piezas viejas conservan su código AL-.
+- CSP: `'wasm-unsafe-eval'` en script-src (solo para el lector de iPhone).
+
 ## 0.9.0 — 2026-12-13 (clientas, etiquetas con QR y ticket)
 - Clientas: Te deben / Al corriente, ficha con su saldo, historial, abonos y mensaje por WhatsApp. Un solo saldo por persona: si abona de más queda a favor y se usa en su siguiente compra a cuenta. Al dar de alta, el admin puede anotar lo que ya debía.
 - Cobrar: elegir o agregar a la clienta, dejar todo o una parte a cuenta, y dejar el cambio a su favor. Al cancelar la venta su cuenta queda como antes.

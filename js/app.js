@@ -14,7 +14,6 @@ import * as Inv from './inventario.js';
 import * as Caja from './caja.js';
 import * as Ventas from './ventas.js';
 import * as Clientas from './clientas.js';
-import * as Etiquetas from './etiquetas.js';
 import * as Conteo from './conteo.js';
 
 // Si otra página mete la app dentro de un marco (para engañar con clics), no se muestra nada.
@@ -195,9 +194,9 @@ function entrarApp() {
       store.listen('solicitudes', null, l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
       store.listen('miembros', null, l => { S.miembros = l; pintar(); }, e => console.warn(e));
     }
-    Inv.escuchar({ store, esAdmin, pintar, necesitaRed, verEtiquetas: p => { hoja.cerrar(); Etiquetas.elegir(p); abrir('etiquetas'); } });
+    Inv.escuchar({ store, esAdmin, pintar, necesitaRed });
     Clientas.escuchar({ store, esAdmin, pintar, necesitaRed, verVenta: Ventas.detalle });
-    Etiquetas.escuchar({ pintar }); Conteo.escuchar({ pintar });
+    Conteo.escuchar({ pintar });
     Caja.escuchar({ store, esAdmin, pintar, necesitaRed });
     Ventas.escuchar({ store, esAdmin, pintar, necesitaRed, abrir, ir: t => { subvista = null; ir(t); } });
     if (navigator.onLine) P.revisarAlAbrir(store).catch(e => console.warn(e));
@@ -214,7 +213,7 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', etiquetas: 'Etiquetas', conteo: 'Contar inventario' };
+const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', conteo: 'Contar inventario' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -305,7 +304,6 @@ const VISTAS = {
   vender: Ventas.vista,
   ventas: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'), ...Ventas.lista()],
   clientas: Clientas.vista,
-  etiquetas: () => [volver(), ...Etiquetas.vista()],
   conteo: () => [volver(), ...Conteo.vista()],
   mas() {
     const m = (ico, tit, sub) => menu(ico, tit, sub, () => avisar('Este apartado viene muy pronto.'));
@@ -313,8 +311,7 @@ const VISTAS = {
     return [
       h('div', { class: 'mosaicos' },
         menu('calculator', 'Caja', Caja.resumenMenu(), () => abrir('caja')),
-        menu('tag', 'Etiquetas', 'Con código QR', () => { Etiquetas.elegir(null); abrir('etiquetas'); }),
-        menu('list-checks', 'Contar inventario', 'Escaneando etiquetas', () => abrir('conteo')),
+        menu('list-checks', 'Contar inventario', 'Con el lector o la cámara', () => abrir('conteo')),
         m('plane-landing', 'Compras EE. UU.', 'Costo real por pieza'),
         m('truck', 'Envíos', 'Por empacar y enviados'),
         m('wallet', 'Gastos', 'Renta, empaque, publicidad'),

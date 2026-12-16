@@ -9,6 +9,7 @@ import * as Inv from './inventario.js';
 import * as Caja from './caja.js';
 import * as Clientas from './clientas.js';
 import { escanear } from './escaner.js';
+import { normalizar } from './codigo.js';
 import { botonesTicket } from './ticket.js';
 import { METODOS, CANALES, MAX_LINEAS, siguienteFolio, folioCorto, sumar, opsVenta, opsAnulada, opsCancelar, huecos } from './venta-paquete.js';
 
@@ -63,17 +64,26 @@ function agregar(p, talla) {
   const x = Inv.tallasDe(p).get(talla)?.piezas.find(z => z.estado === 'disponible' && !carro.includes(z.id));
   if (!x) return avisar('Ya no hay más piezas de esa talla.', true);
   carro.push(x.id); hoja.cerrar(); ctx.pintar();
-  document.querySelector('.barra-carrito')?.focus({ preventScroll: true });   // un aviso taparía la barra; así el lector de pantalla dice cuántas van
+  // Con lector, el foco vuelve al buscador para la siguiente prenda; si no, a la barra (el lector de pantalla dice cuántas van).
+  (matchMedia('(pointer: fine)').matches ? document.querySelector('#v-buscar') : document.querySelector('.barra-carrito'))?.focus({ preventScroll: true });
 }
-// Etiqueta escaneada (cámara) o código tecleado / lector USB en el buscador.
+// Código de barras leído con la cámara, o con el lector / tecleado en el buscador.
 function agregarCodigo(codigo) {
-  const l = Inv.porCodigo(codigo), z = l.find(({ x }) => x.estado === 'disponible' && !carro.includes(x.id)), de = z || l[0];
-  if (!de) return { ok: false, txt: `${codigo}: no está disponible en el inventario.` };
+  const l = Inv.porCodigo(codigo), libres = l.filter(({ x }) => x.estado === 'disponible' && !carro.includes(x.id)), de = libres[0] || l[0];
+  if (!de) return { ok: false, txt: `No encontré ese código · ${codigo}` };
   const txt = `${de.p.marca} ${de.p.modelo}, talla ${de.x.talla}`;
-  if (!z) return { ok: false, txt: carro.includes(de.x.id) ? `Ya está en la venta: ${txt}` : `Está apartada: ${txt}` };
+  if (!libres.length) return { ok: false, txt: l.some(({ x }) => carro.includes(x.id)) ? `Ya están en la venta todas las de ${txt}` : `Está apartada: ${txt}` };
   if (carro.length >= MAX_LINEAS) return { ok: false, txt: `Máximo ${MAX_LINEAS} piezas por venta.` };
-  carro.push(z.x.id); ctx.pintar();
-  return { ok: true, txt: `Agregada: ${txt} · ${pesos(z.p.precioCent)}` };
+  // El mismo código en productos o tallas distintos: se elige, nunca se toma la primera en silencio.
+  const tipos = new Map(libres.map(z => [z.p.id + '|' + z.x.talla, z]));
+  if (tipos.size > 1) {
+    hoja.abrir('Ese código está en varios productos', [h('p', null, 'Elige cuál es la prenda:'),
+      h('div', { class: 'lista-elegir' }, [...tipos.values()].map(z => h('button', { type: 'button', class: 'fila fila--caja', onclick: () => agregar(z.p, String(z.x.talla)) },
+        Inv.vitrina(z.p), h('div', { class: 'fila-texto' }, h('b', null, `${z.p.marca} ${z.p.modelo}`), h('span', null, `Talla ${z.x.talla} · ${pesos(z.p.precioCent)}`)), icono('plus'))))]);
+    return null;
+  }
+  carro.push(libres[0].x.id); ctx.pintar();
+  return { ok: true, txt: `Agregada: ${txt} · ${pesos(libres[0].p.precioCent)}` };
 }
 function elegirTalla(p) {
   const libres = [...Inv.tallasDe(p)].map(([t, n]) => [t, n.piezas.filter(x => x.estado === 'disponible' && !carro.includes(x.id)).length]).filter(([, n]) => n);
@@ -99,10 +109,17 @@ export function vista() {
     grid.replaceChildren(...l.map(p => Inv.mosaico(p, () => elegirTalla(p))));
     if (!l.length) grid.append(conPiezas.length ? vacio('package-open', 'No hay nada así', 'Prueba con otra palabra o quita el filtro.') : vacio('package-open', 'No hay piezas para vender', 'Agrégalas en Inventario.'));
   };
-  const buscar = h('input', { class: 'entrada', type: 'search', placeholder: 'Buscar pieza', value: ver.q, oninput: e => { ver.q = e.target.value; llenar(); },
-    onkeydown: e => {   // el lector USB escribe el código y da Enter
-      const c = e.target.value.trim().toUpperCase(); if (e.key !== 'Enter' || !Inv.porCodigo(c).length) return;
-      ver.q = ''; const r = agregarCodigo(c); ctx.pintar(); avisar(r.txt, !r.ok); document.querySelector('#v-buscar')?.focus();
+  const buscar = h('input', { class: 'entrada', type: 'search', placeholder: 'Escanea o busca', value: ver.q, oninput: e => { ver.q = e.target.value; llenar(); },
+    onkeydown: e => {   // el lector escribe el código y da Enter; una palabra con Enter sigue siendo búsqueda
+      if (e.key !== 'Enter') return;
+      // Si quedó una palabra escrita, el lector pega el código al final: se toma solo el código.
+      const todo = e.target.value.trim(), cola = todo.match(/\d{8,14}$/)?.[0], crudo = cola && cola !== todo && normalizar(cola).ok ? cola : todo, n = normalizar(crudo);
+      const esCodigo = n.ok ? Inv.porCodigo(n.codigo).length || /^\d+$/.test(n.codigo) || /^AL-/.test(n.codigo) : /^\d{6,}$/.test(crudo);
+      if (!esCodigo) return;
+      e.preventDefault(); ver.q = '';
+      const r = n.ok ? agregarCodigo(n.codigo) : { ok: false, txt: n.txt };
+      ctx.pintar();
+      if (r) { avisar(r.txt, !r.ok); document.querySelector('#v-buscar')?.focus(); }   // listo para la siguiente prenda
     }, id: 'v-buscar' });
   const tipos = Object.entries(Inv.TIPOS).filter(([k]) => k === ver.tipo || conPiezas.some(p => p.tipo === k));
   const filtro = (k, txt) => h('button', { type: 'button', class: 'filtro', 'aria-pressed': String(ver.tipo === k), onclick: () => { ver.tipo = k; ctx.pintar(); } }, txt);
@@ -116,8 +133,8 @@ export function vista() {
       h('p', null, 'Al cobrar se quita su aviso. Si esta venta es otra, toca “Dejar para después”.'),
       h('button', { type: 'button', class: 'btn btn--secundario boton-espacio', onclick: () => { rehacer = null; carro = []; ctx.pintar(); } }, 'Dejar para después'))),
     h('div', { class: 'barra-busqueda' },
-      h('div', { class: 'en-linea' }, h('label', { class: 'buscador buscador--crece' }, h('span', { class: 'solo-lector' }, 'Buscar por marca, modelo, talla o código'), icono('search'), buscar),
-        h('button', { type: 'button', class: 'btn btn--secundario btn-escanear', 'aria-label': 'Escanear', onclick: () => escanear('Escanear para vender', agregarCodigo) }, icono('scan-qr-code'), h('span', null, 'Escanear'))),
+      h('div', { class: 'en-linea' }, h('label', { class: 'buscador buscador--crece' }, h('span', { class: 'solo-lector' }, 'Escanea el código de barras o busca por marca, modelo o talla'), icono('scan-barcode'), buscar),
+        h('button', { type: 'button', class: 'btn btn--secundario btn-escanear', 'aria-label': 'Escanear', onclick: () => escanear('Escanear para vender', agregarCodigo) }, icono('scan-barcode'), h('span', null, 'Escanear'))),
       tipos.length > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), tipos.map(([k, t]) => filtro(k, t.n)))),
     grid,
     lineas.length > 0 && h('div', { class: 'hueco-carrito' }),
