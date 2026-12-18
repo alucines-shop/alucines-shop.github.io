@@ -194,11 +194,29 @@ a.btn { text-decoration: none; }
 
 /* 0.11.0 · Socias: cada prenda tiene su dueña. Iniciales en círculo neutro; el color de cada persona solo en el aro. */
 .socia-av { --tam: 28px; background: var(--color-superficie-2); color: var(--color-marca); font-size: 11px; border: 2px solid var(--aro, var(--color-borde)); }
-.socia-av--chico { --tam: 20px; font-size: 9px; border-width: 1.5px; }
-.aro-0 { --aro: var(--color-marca); } .aro-1 { --aro: var(--color-info); } .aro-2 { --aro: var(--color-ok); } .aro-3 { --aro: var(--color-aviso); }
+.socia-av--chico { --tam: 22px; font-size: 10px; border-width: 1.5px; }
+.socia-av--grande { --tam: 72px; font-size: var(--texto-24); border-width: 3px; }
+/* Tonos sin significado de estado (no verde "disponible" ni ámbar "apartada"). */
+.aro-0 { --aro: var(--color-marca); } .aro-1 { --aro: #9EC5FF; } .aro-2 { --aro: #C8A8FF; } .aro-3 { --aro: #F2F2F2; }
 .chip-duena { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-texto-suave); }
 .ganancias-total { font-size: var(--texto-32, 32px); }
 .fila-socia { align-items: center; }
 .fila-socia.es-yo { background: var(--color-superficie-2); border-radius: var(--radio-campo, 10px); }
 .barra-socia { height: 4px; border-radius: 2px; background: var(--color-marca); margin-top: 6px; }
 .filtro .socia-av, .opcion .socia-av { display: inline-grid; } .filtro:has(.socia-av), .opcion:has(.socia-av) { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Socias y ganancias en mosaicos */
+.mosaico--socia .mosaico-cuerpo { align-items: center; text-align: center; gap: var(--espacio-1); padding-top: var(--espacio-4); }
+.mosaico--socia .mosaico-nombre { min-height: 0; font-weight: var(--peso-fuerte); font-size: var(--texto-16, 16px); }
+.mosaico--socia .mosaico-dato { justify-content: center; flex-direction: column; align-items: center; gap: 0; }
+.mosaico--socia .rotulo-chico, .rotulo-chico { font-size: var(--texto-12); color: var(--color-texto-suave); }
+.mosaico--total { border-color: var(--color-marca); }
+.mosaico--total .socia-av--grande, .mosaico--nueva .socia-av--grande { display: grid; place-items: center; color: var(--color-marca); }
+.mosaico--nueva { border-style: dashed; }
+.cifras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espacio-3); }
+.cifras > div { display: grid; gap: 2px; }
+.cifras .dinero { font-size: var(--texto-20); }
+.tarjeta + .tarjeta, .ficha-persona + .tarjeta { margin-top: var(--espacio-4); }
+.fila-socia .dinero { text-align: right; } .fila-socia .dinero small { display: block; font-size: var(--texto-12); color: var(--color-texto-suave); font-family: inherit; }
+.opcion:has(.socia-av) { min-width: 0; } .opcion:has(.socia-av) > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.filtros .filtro { min-height: 44px; }
+.barra-busqueda > .filtros { grid-column: 1 / -1; }

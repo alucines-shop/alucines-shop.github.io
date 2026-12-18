@@ -160,7 +160,6 @@ function demoStore(como, simular) {
   };
   const USUARIOS = {
     admin: { uid: 'demo-admin', email: 'administradora@ejemplo.com', nombre: 'Administradora', verificado: true },
-    socia: { uid: 'demo-ana', email: 'ana@ejemplo.com', nombre: 'Ana Torres', verificado: true },
     pendiente: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: true },
     rechazado: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: true },
     sinverificar: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: false },
@@ -240,8 +239,6 @@ function seed(como) {
   const hoy = new Date();
   const miembros = {
     'demo-admin': { correo: 'administradora@ejemplo.com', nombre: 'Administradora', rol: 'admin', activo: true, aprobadoPor: 'demo-admin', aprobadoEl: hoy },
-    'demo-ana': { correo: 'ana@ejemplo.com', nombre: 'Ana Torres', rol: 'socia', activo: true, aprobadoPor: 'demo-admin', aprobadoEl: hoy },
-    'demo-luz': { correo: 'luz@ejemplo.com', nombre: 'Luz Ramírez', rol: 'socia', activo: true, aprobadoPor: 'demo-admin', aprobadoEl: hoy },
   };
   if (como === 'rechazado') miembros['demo-nuevo'] = { correo: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', rol: 'vendedora', activo: false, aprobadoPor: 'demo-admin', aprobadoEl: hoy };
   const solicitudes = como === 'admin'
@@ -256,16 +253,19 @@ function seed(como) {
    ['pantalon', 'True Religion', 'Pantalón Ricky straight', 'Azul', 185000, []]].forEach(([tipo, marca, modelo, color, precioCent, tallas], i) => {
     const pid = 'demo-p' + i;
     // Dueña de cada producto (el último queda sin asignar, como el inventario de antes de 0.11.0).
-    const [duenaUid, duenaNombre] = [['demo-admin', 'Administradora'], ['demo-admin', 'Administradora'], ['demo-ana', 'Ana Torres'], ['demo-luz', 'Luz Ramírez'], [null, null]][i];
-    productos[pid] = { tipo, marca, modelo, color, precioCent, fotoMini: null, activo: true, creadoPor: 'demo-admin', ...(duenaUid && { duenaUid, duenaNombre }) };
+    const [socia, sociaNombre] = [['s-dueno', 'Dueño'], ['s-dueno', 'Dueño'], ['s-ana', 'Ana Torres'], ['s-luz', 'Luz Ramírez'], [null, null]][i];
+    productos[pid] = { tipo, marca, modelo, color, precioCent, fotoMini: null, activo: true, creadoPor: 'demo-admin', ...(socia && { socia, sociaNombre }) };
     // Códigos UPC de prueba (uno por producto y talla, como los de fábrica: 4000000{i}{talla}+dígito); el perfume queda con uno viejo AL-.
     const upc = talla => { const b = '4000000' + String(i).padStart(2, '0') + String(tallas.indexOf(talla)).padStart(2, '0');
       const s = [...b].reduce((a, d, k) => a + +d * (k % 2 ? 1 : 3), 0); return b + (10 - s % 10) % 10; };
-    tallas.forEach((talla, j) => { piezas[`${pid}-${j}`] = { productoId: pid, codigo: i === 3 ? `AL-DEMO${i}${j}` : upc(talla), talla, color, costoCent: Math.round(precioCent * 0.45), estado: j === 3 ? 'apartada' : 'disponible', creadoPor: 'demo-admin' }; });
+    tallas.forEach((talla, j) => { piezas[`${pid}-${j}`] = { productoId: pid, ...(socia && { socia, sociaNombre }), codigo: i === 3 ? `AL-DEMO${i}${j}` : upc(talla), talla, color, costoCent: Math.round(precioCent * 0.45), estado: j === 3 ? 'apartada' : 'disponible', creadoPor: 'demo-admin' }; });
   });
   const clientes = {};
   [['Karla Méndez', '2481112233', 289000], ['Fernanda Ríos', '', 169000], ['Ana Lucía Pérez', '2489998877', -35000], ['Marisol Cruz', '', 0]].forEach(([nombre, tel, saldoCent], i) => {
     clientes['demoC' + i] = { nombre, tel, notas: '', inicialCent: Math.max(0, saldoCent), saldoCent, ultimoMov: null, movDia: null, activo: true, dia: '2026-12-01', creadoPor: 'demo-admin' };
   });
-  return { miembros, solicitudes, ajustes: {}, productos, piezas, clientes };
+  // Las 4 socias (sin cuenta todavía: solo su nombre). La primera es el dueño.
+  const socias = Object.fromEntries([['s-dueno', 'Dueño'], ['s-ana', 'Ana Torres'], ['s-luz', 'Luz Ramírez'], ['s-rosa', 'Rosa Méndez']]
+    .map(([id, nombre]) => [id, { nombre, activa: true, uid: null, creadoPor: 'demo-admin' }]));
+  return { miembros, solicitudes, ajustes: {}, productos, piezas, clientes, socias };
 }

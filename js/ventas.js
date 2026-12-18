@@ -33,47 +33,118 @@ export function cargarMes() {
 
 const vale = v => v.estado === 'pagada' || v.estado === 'credito';   // lo vendido a cuenta también es venta
 // Para Inicio. La ganancia solo cuenta piezas con costo capturado.
-// Cada línea es de la dueña de su prenda (la venta guarda copia: si después cambia la dueña del producto, el historial no se mueve).
-// porDuena: uid ('-' = sin asignar) → { nombre, vendidoCent, gananciaCent, piezas, sinCosto } del mes; mia = la de la cuenta activa.
+// Cada línea es de la socia dueña de su pieza (la venta guarda copia: el historial no se mueve).
+// porSocia: id ('-' = sin asignar) → { vendidoCent, gananciaCent, piezas, sinCosto, hoyCent, lineas } del mes.
+const vacia = () => ({ vendidoCent: 0, gananciaCent: 0, piezas: 0, sinCosto: 0, hoyCent: 0, lineas: [] });
 export function resumen() {
-  const hoy = diaDe(), mes = mesDe(), yo = ctx?.yo().uid, r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0, mes: S?.mes, porDuena: new Map() };
-  const de = l => { const k = l.duenaUid || '-';
-    if (!r.porDuena.has(k)) r.porDuena.set(k, { uid: l.duenaUid || null, nombre: l.duenaNombre || 'Sin asignar', vendidoCent: 0, gananciaCent: 0, piezas: 0, sinCosto: 0, hoyCent: 0 });
-    return r.porDuena.get(k); };
+  const hoy = diaDe(), mes = mesDe(), r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0, vendidoCent: 0, mes: S?.mes, porSocia: new Map() };
+  const de = l => { const k = l.socia || '-'; if (!r.porSocia.has(k)) r.porSocia.set(k, { ...vacia(), nombre: l.sociaNombre || 'Sin asignar' }); return r.porSocia.get(k); };
   for (const v of S?.ventas || []) if (vale(v)) {
     if (v.dia === hoy) { r.hoyCent += v.totalCent; r.hoyPiezas += v.lineas.length; for (const l of v.lineas) de(l).hoyCent += l.finalCent; }
     if (v.dia.startsWith(mes)) for (const l of v.lineas) {
-      const d = de(l); d.vendidoCent += l.finalCent; d.piezas++;
-      if (l.costoCent > 0) { r.gananciaCent += l.finalCent - l.costoCent; d.gananciaCent += l.finalCent - l.costoCent; } else { r.sinCosto++; d.sinCosto++; }
+      const d = de(l), g = l.costoCent > 0 ? l.finalCent - l.costoCent : null;
+      d.vendidoCent += l.finalCent; r.vendidoCent += l.finalCent; d.piezas++; d.lineas.push({ ...l, dia: v.dia, ventaId: v.id, gananciaCent: g });
+      if (g != null) { r.gananciaCent += g; d.gananciaCent += g; } else { r.sinCosto++; d.sinCosto++; }
     }
   }
-  r.mia = r.porDuena.get(yo) || { uid: yo, vendidoCent: 0, gananciaCent: 0, piezas: 0, sinCosto: 0, hoyCent: 0 };
   return r;
 }
-// ===== Resumen y ganancias del mes: el total de la tienda y una fila por persona (una socia solo ve la suya) =====
+
+// ===== Socias y ganancias: un mosaico por socia (abre su perfil) + uno con el total y la comparativa =====
+const mesTxt = () => new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+const primero = n => String(n || '').trim().split(/\s+/)[0];
+// Las socias de la lista, más quien tenga ventas este mes y ya no esté (y "Sin asignar" si hay).
+function personas(r) {
+  const l = ctx.socias().map(s => ({ id: s.id, nombre: s.nombre }));
+  for (const [id, d] of r.porSocia) if (!l.some(s => s.id === id)) l.push({ id, nombre: id === '-' ? 'Sin asignar' : d.nombre });
+  if (!l.some(s => s.id === '-') && Inv.existenciasDe('-')) l.push({ id: '-', nombre: 'Sin asignar' });
+  return l.map(s => ({ ...s, ...(r.porSocia.get(s.id) || vacia()) }));
+}
+let sel = null;   // socia abierta en su perfil
+const cara = s => s.id === '-' ? h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('user-round')) : avatar(s.nombre, s.id, 'grande');
+const atras = () => h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => ctx.abrir('ganancias') }, icono('arrow-left'), 'Volver a Socias');
+
 export function ganancias() {
-  const r = resumen(), yo = ctx.yo().uid, todo = !ctx.esSocia();
-  if (r.mes !== 'listo') return [vacio('hourglass', 'Cargando las ventas del mes…', 'Un momento.')];
-  const filas = [...r.porDuena.values()].filter(d => todo || d.uid === yo).sort((a, b) => b.gananciaCent - a.gananciaCent);
-  const max = Math.max(1, ...filas.map(d => d.gananciaCent));
-  const fila = d => { const barra = h('div', { class: 'barra-socia' }); barra.style.width = Math.max(2, Math.round(100 * Math.max(0, d.gananciaCent) / max)) + '%';
-    return h('div', { class: 'fila fila-socia' + (d.uid === yo ? ' es-yo' : '') }, d.uid ? avatar(d.nombre, d.uid) : icono('user-round'),
-      h('div', { class: 'fila-texto' }, h('b', null, d.uid === yo ? `${d.nombre} (tú)` : d.nombre),
-        h('span', null, `${piezasTxt(d.piezas)} · vendido ${pesos(d.vendidoCent)}${d.sinCosto ? ` · falta el costo de ${d.sinCosto}` : ''}`), barra),
-      h('span', { class: 'dinero' }, pesos(d.gananciaCent))); };
-  const mes = new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+  const r = resumen(), cargando = r.mes !== 'listo', lista = personas(r);
+  const ganTxt = c => cargando ? '…' : pesos(c);
   return [
-    todo && h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, `Ganancia de la tienda · ${mes}`),
-      h('div', { class: 'dinero ganancias-total' }, pesos(r.gananciaCent)),
-      h('p', { class: 'tenue' }, r.sinCosto ? `Falta capturar el costo de ${piezasTxt(r.sinCosto)}: esas no cuentan en la ganancia.` : 'Ganancia = lo cobrado menos lo que costó cada pieza.')),
-    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, todo ? 'Por persona' : `Mis ganancias · ${mes}`),
-      filas.length ? filas.map(fila) : h('p', { class: 'tenue' }, 'Todavía no hay ventas este mes.')),
+    h('p', { class: 'tenue' }, `Ganancias de ${mesTxt()}. Toca a una socia para ver lo suyo.`),
+    h('div', { class: 'mosaicos' },
+      h('button', { type: 'button', class: 'mosaico mosaico--socia mosaico--total', onclick: () => ctx.abrir('comparativa') },
+        h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('chart-column')),
+          h('span', { class: 'mosaico-nombre' }, 'Total de la tienda'),
+          h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, ganTxt(r.gananciaCent)), h('span', { class: 'rotulo-chico' }, 'Comparar a todas')))),
+      lista.map(s => h('button', { type: 'button', class: 'mosaico mosaico--socia', 'aria-label': `${s.nombre}: ganancia ${ganTxt(s.gananciaCent)}`, onclick: () => { sel = s.id; ctx.abrir('socia'); } },
+        h('div', { class: 'mosaico-cuerpo' }, cara(s), h('span', { class: 'mosaico-nombre' }, s.nombre),
+          h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, ganTxt(s.gananciaCent)), h('span', { class: 'rotulo-chico' }, `${Inv.existenciasDe(s.id)} en tienda`))))),
+      ctx.esAdmin() && h('button', { type: 'button', class: 'mosaico mosaico--socia mosaico--nueva', onclick: () => editarSocia() },
+        h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('user-plus')), h('span', { class: 'mosaico-nombre' }, 'Agregar socia')))),
   ];
+}
+
+// Perfil de una socia: su ganancia, lo vendido, lo que tiene en tienda y sus ventas del mes.
+export function perfil() {
+  const r = resumen(), s = personas(r).find(x => x.id === sel);
+  if (!s) return [atras(), vacio('user-round', 'Esa socia ya no está', 'Vuelve a la lista.')];
+  const cifra = (tit, val) => h('div', null, h('span', { class: 'rotulo-chico' }, tit), h('span', { class: 'dinero' }, val));
+  const cargando = r.mes !== 'listo', socia = ctx.socias().find(x => x.id === s.id);
+  return [atras(),
+    h('div', { class: 'ficha-persona' }, cara(s), h('b', null, s.nombre), h('span', { class: 'tenue' }, mesTxt())),
+    h('section', { class: 'tarjeta' }, cargando ? h('p', { class: 'tenue' }, 'Cargando las ventas del mes…') : h('div', { class: 'cifras' },
+      cifra('Ganancia del mes', pesos(s.gananciaCent)), cifra('Vendido del mes', pesos(s.vendidoCent)),
+      cifra('Vendido hoy', pesos(s.hoyCent)), cifra('Piezas vendidas', String(s.piezas))),
+      s.sinCosto > 0 && h('p', { class: 'tenue' }, `Falta el costo de ${piezasTxt(s.sinCosto)}: no cuentan en la ganancia.`)),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, `En tienda: ${piezasTxt(Inv.existenciasDe(s.id))}`),
+      h('div', { class: 'grupo-btns' }, boton('secundario', 'package', 'Ver su inventario', () => { Inv.verDeSocia(s.id); ctx.ir('inventario'); }),
+        ctx.esAdmin() && socia && boton('fantasma', 'pencil', 'Cambiar nombre', () => editarSocia(socia)))),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Lo que vendió este mes'),
+      cargando ? null : s.lineas.length ? [...s.lineas].reverse().map(l => h('div', { class: 'fila fila-socia' },
+        h('div', { class: 'fila-texto' }, h('b', null, l.desc), h('span', null, `Talla ${l.talla} · ${l.dia.slice(8)}/${l.dia.slice(5, 7)}`)),
+        h('span', { class: 'dinero' }, pesos(l.finalCent), h('small', null, l.gananciaCent == null ? 'sin costo' : `gana ${pesos(l.gananciaCent)}`))))
+        : h('p', { class: 'tenue' }, 'Todavía no vende nada este mes.')),
+  ];
+}
+
+// Comparativa: el total del mes y una barra por socia.
+export function comparativa() {
+  const r = resumen();
+  if (r.mes !== 'listo') return [atras(), vacio('hourglass', 'Cargando las ventas del mes…', 'Un momento.')];
+  const filas = personas(r).sort((a, b) => b.gananciaCent - a.gananciaCent), max = Math.max(1, ...filas.map(d => d.gananciaCent));
+  const pctDe = c => r.gananciaCent > 0 ? ` · ${Math.round(100 * Math.max(0, c) / r.gananciaCent)}%` : '';
+  const fila = d => { const barra = h('div', { class: 'barra-socia' }); barra.style.width = Math.max(2, Math.round(100 * Math.max(0, d.gananciaCent) / max)) + '%';
+    return h('button', { type: 'button', class: 'fila fila-socia fila--caja', onclick: () => { sel = d.id; ctx.abrir('socia'); } },
+      d.id === '-' ? icono('user-round') : avatar(d.nombre, d.id),
+      h('div', { class: 'fila-texto' }, h('b', null, d.nombre), h('span', null, `${piezasTxt(d.piezas)} · vendido ${pesos(d.vendidoCent)}${pctDe(d.gananciaCent)}`), barra),
+      h('span', { class: 'dinero' }, pesos(d.gananciaCent), h('small', null, 'ganancia'))); };
+  return [atras(),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, `Total de la tienda · ${mesTxt()}`),
+      h('div', { class: 'cifras' }, h('div', null, h('span', { class: 'rotulo-chico' }, 'Ganancia'), h('span', { class: 'dinero ganancias-total' }, pesos(r.gananciaCent))),
+        h('div', null, h('span', { class: 'rotulo-chico' }, 'Vendido'), h('span', { class: 'dinero' }, pesos(r.vendidoCent)))),
+      h('p', { class: 'tenue' }, r.sinCosto ? `Falta capturar el costo de ${piezasTxt(r.sinCosto)}: esas no cuentan en la ganancia.` : 'Ganancia = lo cobrado menos lo que costó cada pieza.')),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Comparativa'), filas.length ? filas.map(fila) : h('p', { class: 'tenue' }, 'Todavía no hay socias.')),
+  ];
+}
+
+// Alta o cambio de nombre de una socia (solo admin). No se borran: así sus ventas viejas siguen a su nombre.
+function editarSocia(s = null) {
+  const inp = h('input', { id: 's-nombre', class: 'entrada', maxlength: 60, autocomplete: 'off', value: s?.nombre || '', placeholder: 'Ej. Ana Torres' });
+  const form = h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); guardar(); } }, h('div', { class: 'campo' }, h('label', { for: 's-nombre' }, 'Nombre'), inp));
+  function guardar() {
+    const nombre = inp.value.trim().replace(/\s+/g, ' ');
+    if (!revisarCampos(form, [[inp, nombre ? '' : 'Escribe su nombre.']])) return;
+    const op = s ? { t: 'update', c: 'socias', id: s.id, data: { nombre } } : { t: 'set', c: 'socias', id: ctx.store.newId('socias'), data: { nombre, activa: true, uid: null } };
+    ctx.store.commit([op]).catch(e => { console.warn(e); avisar('No se pudo guardar. Intenta otra vez.', true); });
+    hoja.cerrar(); avisar(s ? 'Nombre cambiado. Las ventas de antes conservan el nombre con que se hicieron.' : `Socia agregada: ${nombre}`);
+  }
+  hoja.abrir(s ? 'Cambiar nombre' : 'Agregar socia', [form],
+    [h('button', { type: 'button', class: 'btn btn--fantasma', onclick: () => hoja.cerrar() }, 'Cancelar'),
+     h('button', { type: 'button', class: 'btn btn--primario', onclick: guardar }, icono('check'), 'Guardar')]);
+  setTimeout(() => inp.focus(), 50);
 }
 
 // Lo que se le acredita a cada dueña en una venta (para el aviso al cobrar).
 const acreditado = lineas => { const m = new Map();
-  for (const l of lineas) { const k = l.duenaNombre || 'Sin asignar'; m.set(k, (m.get(k) || 0) + l.finalCent); }
+  for (const l of lineas) { const k = l.sociaNombre || 'Sin asignar'; m.set(k, (m.get(k) || 0) + l.finalCent); }
   return [...m]; };
 
 export const piezasTxt = n => n === 1 ? '1 pieza' : `${n} piezas`;
@@ -87,7 +158,7 @@ const lineasCarro = () => carro.map(id => {
   const x = Inv.piezaViva(id), p = x?.estado === 'disponible' && Inv.producto(x.productoId);
   return p && p.activo !== false ? { piezaId: id, productoId: p.id, desc: [p.marca, p.modelo, p.color].filter(Boolean).join(' '), talla: String(x.talla),
     codigo: x.codigo || '', precioCent: p.precioCent, costoCent: x.costoCent || 0,
-    duenaUid: p.duenaUid || null, duenaNombre: p.duenaNombre || null, p } : null;
+    socia: x.socia || p.socia || null, sociaNombre: x.sociaNombre || p.sociaNombre || null, p } : null;   // la socia sale de la PIEZA
 }).filter(Boolean);
 function limpiarCarro() {
   const l = lineasCarro();
@@ -287,7 +358,8 @@ function cobro() {
       ctx.pintar();
       hoja.abrir('Venta guardada', [vacio('circle-check-big', `Folio ${folioCorto(id)}`, `${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}`,
         cambio > 0 && h('p', { class: 'cambio' }, `Cambio: ${pesos(cambio)}`),
-        acreditado(v.lineas).length > 1 && h('p', { 'aria-live': 'polite' }, 'Se acreditó: ' + acreditado(v.lineas).map(([n, c]) => `${n.split(' ')[0]} ${pesos(c)}`).join(' · ')),
+        acreditado(v.lineas).length > 1 && h('div', { 'aria-live': 'polite' }, h('p', { class: 'rotulo-chico' }, 'Se acreditó a cada socia:'),
+          acreditado(v.lineas).map(([n, c]) => h('p', null, `${n}: ${pesos(c)}`))),
         debe !== 0 && h('p', null, `${c.nombre} ${Clientas.textoSaldo(c.saldoCent + debe)}.`),
         botonesTicket(v, c?.tel, debe ? c.saldoCent + debe : null),
         !navigator.onLine && h('p', null, 'Sin conexión: se sube sola cuando vuelva el internet.'))],

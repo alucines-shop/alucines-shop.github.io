@@ -23,9 +23,9 @@ const VIVAS = ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en
 const MAX_CENT = 99999999;   // $999,999.99: más es un error de dedo
 const MAX_PIEZAS = 120;   // por guardada: pieza + movimiento = 2 operaciones; todo debe caber en UN paquete (400) para que sea todo o nada
 
-let ctx;   // { store, esAdmin, esSocia, yo, socias, pintar, necesitaRed }
+let ctx;   // { store, esAdmin, socias, pintar, necesitaRed }
 const S = { productos: [], piezas: [] };
-const ver = { seg: 'disp', tipo: '', q: '', duena: '' };   // duena: '' = todas · uid · '-' = sin asignar
+const ver = { seg: 'disp', tipo: '', q: '', duena: '' };   // duena: '' = todas · id de socia · '-' = sin asignar
 
 export function escuchar(c) {
   ctx = c; S.productos = []; S.piezas = [];
@@ -52,9 +52,7 @@ export function tallasDe(p) {
   return new Map([...r].sort(([a], [b]) => ordenTalla(p.tipo, a, b)));
 }
 // Para Vender: productos activos, pieza o producto por id, y búsqueda por texto (también por código de pieza).
-// Una socia solo ve y vende lo suyo; el dueño y la administradora ven todo.
-export const deMiVista = p => !ctx.esSocia() || p.duenaUid === ctx.yo().uid;
-export const activos = () => S.productos.filter(p => p.activo !== false && deMiVista(p))
+export const activos = () => S.productos.filter(p => p.activo !== false)
   .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
 export const piezaViva = id => S.piezas.find(x => x.id === id);
 // [{ x: pieza, p: producto }] de lo que está en la tienda, en el orden del inventario (para vender por código y contar).
@@ -69,6 +67,11 @@ export function coincide(p, texto) {
 const disponibles = p => S.piezas.filter(x => x.productoId === p.id && x.estado === 'disponible').length;
 export const existencias = () => { const act = new Set(S.productos.filter(p => p.activo !== false).map(p => p.id));
   return S.piezas.filter(x => x.estado === 'disponible' && act.has(x.productoId)).length; };
+// Piezas en tienda de una socia (por la dueña de la pieza; las de antes, por la del producto). '-' = sin asignar.
+export const existenciasDe = id => { const act = new Map(S.productos.filter(p => p.activo !== false).map(p => [p.id, p]));
+  return S.piezas.filter(x => x.estado === 'disponible' && act.has(x.productoId) && (x.socia || act.get(x.productoId).socia || '-') === id).length; };
+// Abre Inventario con el filtro de una socia.
+export const verDeSocia = id => { ver.duena = id; ver.seg = 'disp'; };
 
 function chipsTallas(p, grandes) {
   const c = h('div', { class: 'tallas' + (grandes ? ' tallas--grandes' : '') });
@@ -84,25 +87,27 @@ export function vitrina(p, alt = '') {
 }
 // Dueña de la prenda: avatar + primer nombre (o "Sin asignar" en lo de antes de 0.11.0).
 const primerNombre = n => String(n || '').trim().split(/\s+/)[0];
-export const chipDuena = (uid, nombre) => h('span', { class: 'chip-duena' }, uid ? avatar(nombre, uid, true) : icono('user-round', { tam: 16 }),
-  uid ? (uid === ctx.yo().uid ? 'Mía' : primerNombre(nombre)) : 'Sin asignar');
+// El nombre se toma de la lista de socias (por si se cambió); si ya no está, el que quedó guardado.
+const nombreDe = (id, guardado) => ctx.socias().find(s => s.id === id)?.nombre || guardado || 'Sin nombre';
+export const chipDuena = (uid, nombre) => (nombre = uid && nombreDe(uid, nombre), h('span', { class: 'chip-duena' }, uid ? avatar(nombre, uid, true) : icono('user-round', { tam: 16 }),
+  uid ? primerNombre(nombre) : 'Sin asignar'));
 export function mosaico(p, alTocar = () => abrirProducto(p)) {
-  return h('button', { type: 'button', class: 'mosaico', 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}${ctx.esSocia() ? '' : ', de ' + (p.duenaNombre || 'nadie todavía')}`, onclick: alTocar },
+  return h('button', { type: 'button', class: 'mosaico', 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}, de ${p.sociaNombre || 'nadie todavía'}`, onclick: alTocar },
     vitrina(p),
     h('div', { class: 'mosaico-cuerpo' },
       h('span', { class: 'mosaico-marca' }, p.marca),
       h('span', { class: 'mosaico-nombre' }, [p.modelo, p.color].filter(Boolean).join(' · ')),
       h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, pesos(p.precioCent))),
       chipsTallas(p),
-      !ctx.esSocia() && !ver.duena && chipDuena(p.duenaUid, p.duenaNombre)));
+      !ver.duena && chipDuena(p.socia, p.sociaNombre)));
 }
 
 // ===== Pantalla Inventario =====
 export function vista() {
   // Filtro por dueña (solo quien ve todo): las personas salen de las prendas mismas.
-  const duenas = new Map(S.productos.filter(p => p.activo !== false).map(p => [p.duenaUid || '-', p.duenaNombre || 'Sin asignar']));
+  const duenas = new Map(S.productos.filter(p => p.activo !== false).map(p => [p.socia || '-', p.socia ? nombreDe(p.socia, p.sociaNombre) : 'Sin asignar']));
   if (ver.duena && !duenas.has(ver.duena)) ver.duena = '';
-  const todos = activos().filter(p => !ver.duena || (p.duenaUid || '-') === ver.duena);
+  const todos = activos().filter(p => !ver.duena || (p.socia || '-') === ver.duena);
   const fDuena = (k, txt, uid) => h('button', { type: 'button', class: 'filtro', 'aria-pressed': String(ver.duena === k), onclick: () => { ver.duena = k; ctx.pintar(); } },
     uid && avatar(txt, uid, true), uid ? primerNombre(txt) : txt);
   const conDisp = new Set(S.piezas.filter(x => x.estado === 'disponible').map(x => x.productoId));
@@ -129,7 +134,7 @@ export function vista() {
         h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar'))),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar en inventario'), icono('search'), buscar),
-      !ctx.esSocia() && duenas.size > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'De quién es' }, icono('list-filter', { clase: 'tenue' }), fDuena('', 'Todas'),
+      duenas.size > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'De quién es' }, icono('list-filter', { clase: 'tenue' }), fDuena('', 'Todas'),
         [...duenas].sort(([a], [b]) => (a === '-') - (b === '-')).map(([uid, n]) => fDuena(uid, n, uid !== '-' && uid))),
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), Object.entries(TIPOS).map(([k, t]) => filtro(k, t.n)))),
     h('div', { class: 'leyenda leyenda--inv', 'aria-label': 'Qué significa cada color' },
@@ -156,7 +161,7 @@ function abrirProducto(p) {
     h('p', { class: 'rotulo rotulo--espacio' }, 'Datos'),
     h('dl', { class: 'datos' },
       dato('Tipo', TIPOS[p.tipo]?.u || TIPOS[p.tipo]?.n || p.tipo),
-      !ctx.esSocia() && dato('De quién es', p.duenaNombre || 'Sin asignar (edítalo para elegir)'),
+      dato('De quién es', p.sociaNombre || 'Sin asignar (edítalo para elegir)'),
       dato('Disponibles', String(disponibles(p))),
       admin && dato('Costo por pieza', costo == null ? 'Sin capturar' : (conCosto.length < piezas.length ? 'Promedio ' : '') + pesos(costo)),
       admin && dato('Ganancia por pieza', costo == null ? '—' : pesos(p.precioCent - costo))),
@@ -227,9 +232,10 @@ export function papelera() {
 
 // ===== Agregar con el código de barras de la prenda =====
 // Pieza nueva (+ su renglón del kardex). Sin código de fábrica, la pieza lleva el suyo: AL- + últimas 6 letras del id.
-function opsPieza(pid, talla, color, codigo, costoCent, dia) {
+// La pieza lleva la socia dueña (no cambia después: de ahí sale la ganancia al venderla).
+function opsPieza(pid, talla, color, codigo, costoCent, dia, socia) {
   const { store } = ctx, id = store.newId('piezas');
-  return [{ t: 'set', c: 'piezas', id, data: { productoId: pid, codigo: codigo || 'AL-' + id.slice(-6).toUpperCase(), talla, color,
+  return [{ t: 'set', c: 'piezas', id, data: { productoId: pid, socia: socia.uid, sociaNombre: socia.nombre, codigo: codigo || 'AL-' + id.slice(-6).toUpperCase(), talla, color,
     costoCent, estado: 'disponible', compraId: null, fechaEntrada: store.ahora(), dia } },
     { t: 'set', c: 'movimientos', id: null, data: { tipo: 'entrada_compra', cant: 1, piezaId: id, productoId: pid, talla, compraId: null, motivo: 'Alta sin compra', dia } }];
 }
@@ -237,7 +243,7 @@ function opsPieza(pid, talla, color, codigo, costoCent, dia) {
 function usosDe(codigo) {
   const r = new Map();
   for (const x of S.piezas) { const p = x.codigo === codigo && producto(x.productoId);
-    if (p && p.activo !== false && deMiVista(p) && !r.has(p.id + '|' + x.talla)) r.set(p.id + '|' + x.talla, { p, talla: String(x.talla), x }); }
+    if (p && p.activo !== false && !r.has(p.id + '|' + x.talla)) r.set(p.id + '|' + x.talla, { p, talla: String(x.talla), x }); }
   return [...r.values()];
 }
 const nombre = p => [p.marca, p.modelo, p.color].filter(Boolean).join(' ');
@@ -250,7 +256,7 @@ function alLeerAlta(codigo) {
   if (u.length === 1 && sinPreguntar) return sumarUna(u[0], codigo);
   // Una coincidencia: se confirma (o no, si así lo pidió). Varias: se elige; nunca se toma la primera en silencio.
   const marca = h('input', { type: 'checkbox', id: 'a-sinpreg' });
-  const elegir = z => { sinPreguntar = u.length === 1 && marca.checked; const r = sumarUna(z, codigo); escanearAlta(); avisar(r.txt); };
+  const elegir = z => { sinPreguntar = u.length === 1 && marca.checked; const r = sumarUna(z, codigo); if (r) { escanearAlta(); avisar(r.txt); } };
   hoja.abrir(u.length === 1 ? 'Sumar 1 pieza' : 'Ese código está en varios productos', [
     h('p', null, u.length === 1 ? 'Ese código ya está en tu inventario:' : 'Elige a cuál le sumas la pieza:'),
     h('div', { class: 'lista-elegir' }, u.map(z => h('button', { type: 'button', class: 'fila fila--caja', onclick: () => elegir(z) },
@@ -261,8 +267,10 @@ function alLeerAlta(codigo) {
   return null;
 }
 function sumarUna({ p, talla, x }, codigo) {
+  // Producto de antes, sin dueña: primero se elige de quién es (se abre su ficha con el código puesto).
+  if (!p.socia) { formulario(p, codigo); avisar('Primero elige de quién es este producto.', true); return null; }
   const ahora = (tallasDe(p).get(talla)?.disp || 0) + 1;   // antes de guardar: la lista se actualiza sola al guardar
-  const ops = opsPieza(p.id, talla, x.color || p.color || '', codigo, x.costoCent || 0, diaDe());
+  const ops = opsPieza(p.id, talla, x.color || p.color || '', codigo, x.costoCent || 0, diaDe(), { uid: p.socia, nombre: p.sociaNombre });
   P.guardarConPendiente(ctx.store, ops, { tipo: 'Más piezas', texto: `${nombre(p)} · talla ${talla} · 1 pieza` });
   return { ok: true, txt: `+1 · ${nombre(p)} · talla ${talla} · ahora ${ahora}` };
 }
@@ -298,14 +306,15 @@ function formulario(p, codigo = '') {
     onkeydown: e => { if (e.key === 'Enter') e.preventDefault(); } });   // el Enter del lector no guarda el formulario
   const cambiar = codigo && h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => { iCodigo.readOnly = false; cambiar.hidden = true; iCodigo.select(); } }, icono('pencil'), 'Cambiar');
 
-  // ¿De quién es? Una socia solo da de alta lo suyo (ya elegido). El dueño elige; sin valor por omisión para que no se equivoque.
-  const yoMismo = ctx.yo();
-  let duena = ctx.esSocia() ? { uid: yoMismo.uid, nombre: yoMismo.nombre } : p?.duenaUid ? { uid: p.duenaUid, nombre: p.duenaNombre } : null;
+  // ¿De quién es? Se elige sin valor por omisión (para que nadie se equivoque). Ya puesta, solo un admin la cambia.
+  const fija = !!p?.socia && !admin;
+  let duena = p?.socia ? { uid: p.socia, nombre: p.sociaNombre } : null;
   const gDuena = h('div', { class: 'opciones', role: 'group', 'aria-labelledby': 'p-duena-et', id: 'p-duena', tabindex: '-1' });
-  const personas = () => { const l = ctx.socias().map(m => ({ uid: m.id, nombre: m.nombre || m.correo || 'Sin nombre' }));
+  const personas = () => { const l = ctx.socias().map(m => ({ uid: m.id, nombre: m.nombre || 'Sin nombre' }));
     if (duena && !l.some(m => m.uid === duena.uid)) l.push(duena); return l; };
-  const pintarDuena = () => gDuena.replaceChildren(...(ctx.esSocia()
-    ? [h('span', { class: 'chip-duena' }, avatar(duena.nombre, duena.uid, true), 'Tuyo', icono('lock', { tam: 16 }))]
+  const pintarDuena = () => gDuena.replaceChildren(...(fija
+    ? [h('span', { class: 'chip-duena' }, avatar(duena.nombre, duena.uid, true), duena.nombre, icono('lock', { tam: 16 }))]
+    : !personas().length ? [h('p', { class: 'tenue' }, 'Primero agrega a las socias en Más → Socias y ganancias.')]
     : personas().map(m => h('button', { type: 'button', class: 'opcion', 'aria-pressed': String(duena?.uid === m.uid),
       onclick: () => { duena = m; pintarDuena(); } }, avatar(m.nombre, m.uid, true), primerNombre(m.nombre)))));
 
@@ -382,10 +391,18 @@ function formulario(p, codigo = '') {
     const otros = cod.codigo && n ? usosDe(cod.codigo).filter(z => z.p.id !== p?.id) : [];
     if (otros.length && !confirm(`Ese código ya está en ${nombre(otros[0].p)}, talla ${otros[0].talla}.\n¿Seguro que esta pieza es otro producto?`)) return;
     const { store } = ctx, dia = diaDe();
-    const datos = { duenaUid: duena.uid, duenaNombre: duena.nombre.slice(0, 60), tipo, marca: iMarca.value.trim(), modelo: iModelo.value.trim(), color: iColor.value.trim(), precioCent: precio, fotoMini: esFotoMini(foto) ? foto : null };
+    const datos = { socia: duena.uid, sociaNombre: duena.nombre.slice(0, 60), tipo, marca: iMarca.value.trim(), modelo: iModelo.value.trim(), color: iColor.value.trim(), precioCent: precio, fotoMini: esFotoMini(foto) ? foto : null };
     const pid = p?.id || store.newId('productos');
     const ops = [nuevo ? { t: 'set', c: 'productos', id: pid, data: { ...datos, activo: true, dia } } : { t: 'update', c: 'productos', id: pid, data: datos }];
-    for (const [t, k] of Object.entries(cant)) for (let i = 0; i < k; i++) ops.push(...opsPieza(pid, t, datos.color, cod.codigo, costo || 0, dia));
+    // Cambio de dueña (solo admin): sus piezas disponibles pasan con él, y queda anotado. Las apartadas o publicadas no se mueven.
+    if (!nuevo && p.socia !== duena.uid) {
+      const COMPROMETIDAS = ['apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba'];
+      const vivas = S.piezas.filter(x => x.productoId === pid && x.estado !== 'vendida'), trabadas = vivas.filter(x => COMPROMETIDAS.includes(x.estado)).length;
+      if (trabadas) return avisar(`No se puede cambiar de dueña: ${trabadas === 1 ? 'tiene 1 pieza apartada o publicada' : `tiene ${trabadas} piezas apartadas o publicadas`}.`, true);
+      ops.push(...vivas.map(x => ({ t: 'update', c: 'piezas', id: x.id, data: { socia: duena.uid, sociaNombre: datos.sociaNombre } })),
+        { t: 'set', c: 'bitacora', id: null, data: { accion: 'cambiar_socia', detalle: `${datos.marca} ${datos.modelo}: de ${p.sociaNombre || 'sin dueña'} a ${datos.sociaNombre} (${vivas.length} piezas)`.slice(0, 200), fecha: store.ahora() } });
+    }
+    for (const [t, k] of Object.entries(cant)) for (let i = 0; i < k; i++) ops.push(...opsPieza(pid, t, datos.color, cod.codigo, costo || 0, dia, duena));
     const texto = `${datos.marca} ${datos.modelo}`;
     if (n) P.guardarConPendiente(store, ops, { tipo: nuevo ? 'Alta de producto' : 'Más piezas', texto: `${texto} · ${n} pieza${n > 1 ? 's' : ''}` });
     else store.commit(ops).catch(e => { console.warn(e); avisar('No se pudo guardar el cambio. Intenta otra vez.', true); });

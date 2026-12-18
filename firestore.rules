@@ -31,7 +31,7 @@ service cloud.firestore {
       allow read: if (logueado() && request.auth.uid == uid) || admin();
       allow create, update: if admin()
         && d().keys().hasOnly(['correo', 'nombre', 'rol', 'activo', 'aprobadoPor', 'aprobadoEl'])
-        && d().rol in ['admin', 'vendedora', 'socia'] && d().activo is bool
+        && d().rol in ['admin', 'vendedora'] && d().activo is bool
         && d().aprobadoPor == request.auth.uid
         && (uid != request.auth.uid || (d().rol == 'admin' && d().activo == true)) // nadie se quita su propio acceso
         // A un admin activo no se le baja ni se le quita el acceso desde la app (solo en la consola).
@@ -73,17 +73,29 @@ service cloud.firestore {
       allow delete: if admin() && col in ['apartados', 'envios', 'cambios', 'promociones', 'gastos', 'mkt_publicaciones', 'mkt_depositos'];
     }
 
+    // Socias (0.11.0): las dueñas de la mercancía. Aún no tienen cuenta: son nombres que solo un admin agrega o cambia.
+    // No se borran (sus ventas viejas siguen a su nombre). uid queda en null hasta que tengan cuenta (camino B).
+    function sociaActiva(s) { return s is string && exists(DOC('socias', s)) && get(DOC('socias', s)).data.activa == true; }
+    function sociaEn() { return sociaActiva(d().socia) && d().sociaNombre is string && d().sociaNombre.size() > 0 && d().sociaNombre.size() <= 60; }
+    match /tiendas/alucines/socias/{id} {
+      allow read: if miembro();
+      allow create: if admin() && firmaAlCrear() && d().keys().hasOnly(['nombre', 'activa', 'uid', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60 && d().activa is bool && d().uid == null;
+      allow update: if admin() && firmaAlCambiar() && cambia(['nombre', 'activa', 'actualizado', 'actualizadoPor'])
+        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60 && d().activa is bool;
+      allow delete: if false;
+    }
+
     // Productos (T4): solo los campos que escribe js/inventario.js, textos cortos, foto mini JPEG (como esFotoMini de js/fotos.js)
     // y la papelera (activo) solo la mueve un admin.
     function productoOk() {
-      return d().keys().hasOnly(['duenaUid', 'duenaNombre', 'tipo', 'marca', 'modelo', 'color', 'precioCent', 'fotoMini', 'activo', 'dia', 'opId', 'vendidas', 'notas',
+      return d().keys().hasOnly(['socia', 'sociaNombre', 'tipo', 'marca', 'modelo', 'color', 'precioCent', 'fotoMini', 'activo', 'dia', 'opId', 'vendidas', 'notas',
           'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
         && d().tipo in ['tenis', 'ropa', 'pantalon', 'bolsa', 'gorra', 'accesorio', 'perfume']
         && d().marca is string && d().marca.size() > 0 && d().marca.size() <= 40
         && d().modelo is string && d().modelo.size() > 0 && d().modelo.size() <= 80
-        // 0.11.0: dueña de la mercancía (una de las socias). Toda alta la trae; lo de antes puede no tenerla hasta que un admin la asigne.
-        && (!('duenaUid' in d()) || d().duenaUid is string)
-        && (!('duenaUid' in d()) || (d().duenaUid is string && d().duenaUid.size() > 0 && d().duenaUid.size() <= 128 && d().duenaNombre is string && d().duenaNombre.size() > 0 && d().duenaNombre.size() <= 60))
+        // 0.11.0: socia dueña de la mercancía (id de socias/). Toda alta la trae; lo de antes puede no tenerla hasta que un admin la asigne.
+        && (!('socia' in d()) || (d().socia is string && d().socia.size() > 0 && d().socia.size() <= 40 && d().sociaNombre is string && d().sociaNombre.size() > 0 && d().sociaNombre.size() <= 60))
         && txt('color', 40) && txt('dia', 10) && txt('opId', 40) && textosCortos()
         && cent(d().precioCent) && d().activo is bool
         && (!('vendidas' in d()) || cent(d().vendidas))
@@ -92,11 +104,10 @@ service cloud.firestore {
     }
     match /tiendas/alucines/productos/{id} {
       allow read: if miembro();
-      allow create: if miembro() && firmaAlCrear() && productoOk() && d().activo == true && 'duenaUid' in d() && (admin() || d().duenaUid == request.auth.uid);
+      allow create: if miembro() && firmaAlCrear() && productoOk() && d().activo == true && sociaEn();
       allow update: if miembro() && firmaAlCambiar() && productoOk() && (d().activo == resource.data.get('activo', true) || admin())
-        // Solo un admin cambia o asigna la dueña; una socia solo edita lo suyo.
-        && (admin() || (resource.data.get('duenaUid', null) == request.auth.uid && d().get('duenaUid', null) == request.auth.uid)
-            || (miembro() && get(yo()).data.rol == 'vendedora' && igual('duenaUid') && igual('duenaNombre')));
+        // La socia solo la asigna o cambia un admin (a una socia activa); nadie la quita.
+        && ((igual('socia') && igual('sociaNombre')) || (admin() && sociaEn()));
       allow delete: if admin();
     }
 
@@ -202,15 +213,19 @@ service cloud.firestore {
     // código ni talla es la pieza (eso permitiría esconder o cambiar piezas sin dejar rastro).
     function piezaOk() {
       return d().estado in ['en_eeuu', 'en_camino', 'disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba', 'vendida', 'danada', 'perdida']
+        && (!('socia' in d()) || (d().socia is string && d().socia.size() <= 40 && d().sociaNombre is string && d().sociaNombre.size() <= 60))
         && d().productoId is string && txt('talla', 12) && txt('codigo', 20) && txt('color', 40) && txt('dia', 10) && textosCortos();
     }
     function igual(k) { return d().get(k, null) == resource.data.get(k, null); }
     match /tiendas/alucines/piezas/{id} {
       allow read: if miembro();
-      allow create: if miembro() && firmaAlCrear() && piezaOk() && cent(d().costoCent) && d().estado in ['en_eeuu', 'en_camino', 'disponible'];
+      allow create: if miembro() && firmaAlCrear() && piezaOk() && cent(d().costoCent) && d().estado in ['en_eeuu', 'en_camino', 'disponible'] && sociaEn();
       allow update: if miembro() && firmaAlCambiar() && piezaOk()
         && (d().costoCent == resource.data.costoCent || admin())
         && (admin() || (igual('productoId') && igual('codigo') && igual('talla')))
+        // La socia de la pieza no cambia (de ahí sale su ganancia). Solo un admin la traspasa, sin tocar el estado, si no está vendida ni comprometida.
+        && ((igual('socia') && igual('sociaNombre')) || (admin() && sociaEn() && d().estado == resource.data.estado
+            && !(resource.data.estado in ['vendida', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba'])))
         && (!(d().estado in ['danada', 'perdida']) || d().estado == resource.data.estado || admin())
         && ( (d().estado == 'vendida' && resource.data.estado in ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba']
               && d().ventaCol in ['ventas', 'mkt_ventas']
