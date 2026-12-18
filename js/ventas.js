@@ -159,7 +159,7 @@ export function ventasDeSocia() {
     h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, `Hoy · ${pesos(s.hoyCent)} · ${piezasTxt(s.hoyPiezas)}`),
       deHoy.length ? deHoy.map(fila) : h('p', { class: 'tenue' }, '0 ventas hoy.')),
     h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Ventas recientes'),
-      S.mes !== 'listo' ? h('p', { class: 'tenue' }, 'Cargando…') : antes.length ? antes.map(fila) : h('p', { class: 'tenue' }, 'Sin ventas en los últimos días.')),
+      S.mes !== 'listo' ? h('p', { class: 'tenue' }, 'Cargando…') : antes.length ? antes.map(fila) : h('p', { class: 'tenue' }, 'Nada más en los últimos días.')),
   ];
 }
 

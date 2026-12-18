@@ -139,7 +139,7 @@ export function vista() {
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), Object.entries(TIPOS).map(([k, t]) => filtro(k, t.n)))),
     h('div', { class: 'leyenda leyenda--inv', 'aria-label': 'Qué significa cada color' },
       h('span', null, h('i', { class: 'l-disp' }), 'Disponible'), h('span', null, h('i', { class: 'l-apar' }), 'Apartada'),
-      h('span', null, h('i', { class: 'l-pub' }), 'En Mercado Libre / Amazon')),
+      h('span', null, h('i', { class: 'l-pub' }), 'En Mercado Libre / Amazon'), h('span', null, '· El color del recuadro es el de su socia')),
     caja,
   ];
 }

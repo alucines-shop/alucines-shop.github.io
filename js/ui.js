@@ -22,8 +22,9 @@ export function avisar(txt, error = false, deshacer = null, ico = null) {
   const t = h('div', { class: 'toast ' + (error ? 'toast--error' : 'toast--ok') },
     icono(ico || (error ? 'circle-alert' : 'circle-check-big')), h('span', null, txt),
     deshacer && h('button', { type: 'button', class: 'btn btn--fantasma btn--chico toast-accion', onclick: () => { t.remove(); deshacer(); } }, 'Deshacer'));
-  $('#toasts').append(t);
-  setTimeout(() => { t.classList.add('sale'); setTimeout(() => t.remove(), 260); }, deshacer ? 8000 : 4500);   // al menos 4 s: da tiempo de leerlo mientras se escanea
+  const caja = $('#toasts'); caja.append(t);
+  while (caja.children.length > 2) caja.firstElementChild.remove();   // máximo 2 a la vez: no tapan la pantalla
+  setTimeout(() => { t.classList.add('sale'); setTimeout(() => t.remove(), 260); }, deshacer ? 8000 : error ? 6000 : 4500);   // al menos 4 s: da tiempo de leerlo mientras se escanea
 }
 
 // Error debajo de su campo: borde rojo, aria-invalid y el texto ligado con aria-describedby.
