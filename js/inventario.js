@@ -136,7 +136,7 @@ export function vista() {
     h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { ver.duena = null; ver.q = ''; ctx.pintar(); scrollTo(0, 0); } }, icono('arrow-left'), 'Volver a los socios'),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar en inventario'), icono('search'), buscar),
-      duenas.size > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'De quién es' }, icono('list-filter', { clase: 'tenue' }), fDuena('', 'Todas'),
+      duenas.size > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'De quién es' }, icono('list-filter', { clase: 'tenue' }), fDuena('', 'Todos'),
         [...duenas].sort(([a], [b]) => (a === '-') - (b === '-')).map(([uid, n]) => fDuena(uid, n, uid !== '-' && uid))),
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), Object.entries(TIPOS).map(([k, t]) => filtro(k, t.n)))),
     h('div', { class: 'leyenda leyenda--inv', 'aria-label': 'Qué significa cada color' },
@@ -402,7 +402,7 @@ function formulario(p, codigo = '') {
       const vivas = S.piezas.filter(x => x.productoId === pid && x.estado !== 'vendida'), trabadas = vivas.filter(x => COMPROMETIDAS.includes(x.estado)).length;
       if (trabadas) return avisar(`No se puede cambiar de dueña: ${trabadas === 1 ? 'tiene 1 pieza apartada o publicada' : `tiene ${trabadas} piezas apartadas o publicadas`}.`, true);
       ops.push(...vivas.map(x => ({ t: 'update', c: 'piezas', id: x.id, data: { socia: duena.uid, sociaNombre: datos.sociaNombre } })),
-        { t: 'set', c: 'bitacora', id: null, data: { accion: 'cambiar_socia', detalle: `${datos.marca} ${datos.modelo}: de ${p.sociaNombre || 'sin dueña'} a ${datos.sociaNombre} (${vivas.length} piezas)`.slice(0, 200), fecha: store.ahora() } });
+        { t: 'set', c: 'bitacora', id: null, data: { accion: 'cambiar_socia', detalle: `${datos.marca} ${datos.modelo}: de ${p.sociaNombre || 'sin dueño'} a ${datos.sociaNombre} (${vivas.length} piezas)`.slice(0, 200), fecha: store.ahora() } });
     }
     for (const [t, k] of Object.entries(cant)) for (let i = 0; i < k; i++) ops.push(...opsPieza(pid, t, datos.color, cod.codigo, costo || 0, dia, duena));
     const texto = `${datos.marca} ${datos.modelo}`;

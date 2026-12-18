@@ -255,3 +255,4 @@ body.arrancando .flotante { opacity: 0; }
 .colores { display: flex; flex-wrap: wrap; gap: var(--espacio-2); }
 .color-op { width: 44px; height: 44px; border-radius: 50%; background: var(--tono); border: 3px solid transparent; display: grid; place-items: center; color: #1B1B1F; cursor: pointer; }
 .color-op[aria-checked="true"] { border-color: var(--color-texto, #fff); box-shadow: 0 0 0 2px #1B1B1F inset; }
+.color-op:focus-visible { outline: 3px solid var(--color-marca); outline-offset: 2px; }
