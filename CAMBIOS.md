@@ -1,5 +1,9 @@
 # Cambios de la app Alucines
 
+## 0.11.1 (2026-12-18)
+- Inventario abre con un mosaico por socia (con su color y cuántas piezas tiene) y "Todo el inventario"; al tocar uno se ve su stock, con "Volver a las socias".
+- "Sin asignar" en Socias y ganancias explica qué es y cómo repartir esas prendas; botón "Agregar socia" arriba cuando todavía no hay socias.
+
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
 ## 0.11.0 — 2026-12-17 (4 socias: cada prenda tiene su dueña)

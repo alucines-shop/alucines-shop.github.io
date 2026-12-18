@@ -70,6 +70,7 @@ export function ganancias() {
   const ganTxt = c => cargando ? '…' : pesos(c);
   return [
     h('p', { class: 'tenue intro-socias' }, `Ganancias de ${mesTxt()}. Toca a una socia para ver lo suyo.`),
+    ctx.esAdmin() && !ctx.socias().length && h('div', { class: 'grupo-btns' }, boton('primario', 'user-plus', 'Agregar socia', () => editarSocia())),
     h('div', { class: 'mosaicos' },
       h('button', { type: 'button', class: 'mosaico mosaico--socia mosaico--total', onclick: () => ctx.abrir('comparativa') },
         h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('chart-column')),
@@ -91,6 +92,11 @@ export function perfil() {
   const cargando = r.mes !== 'listo', socia = ctx.socias().find(x => x.id === s.id);
   return [atras(),
     h('div', { class: 'ficha-persona' }, cara(s), h('b', null, s.nombre), h('span', { class: 'tenue' }, mesTxt())),
+    // "Sin asignar" no es una persona: son las prendas de antes que aún no tienen dueña. Aquí se explica cómo repartirlas.
+    s.id === '-' && h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Prendas que todavía no son de nadie'),
+      h('p', { class: 'tenue' }, ctx.socias().length ? 'Ve a Inventario, abre cada prenda, toca Editar y elige de quién es. Cuando ya no quede ninguna, este mosaico desaparece.'
+        : 'Primero agrega a las socias. Después abre cada prenda en Inventario, toca Editar y elige de quién es.'),
+      ctx.esAdmin() && h('div', { class: 'grupo-btns' }, boton('primario', 'user-plus', 'Agregar socia', () => editarSocia()))),
     h('section', { class: 'tarjeta' }, cargando ? h('p', { class: 'tenue' }, 'Cargando las ventas del mes…') : h('div', { class: 'cifras' },
       cifra('Ganancia del mes', pesos(s.gananciaCent)), cifra('Vendido del mes', pesos(s.vendidoCent)),
       cifra('Vendido hoy', pesos(s.hoyCent)), cifra('Piezas vendidas', String(s.piezas))),

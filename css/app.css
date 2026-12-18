@@ -249,4 +249,4 @@ body.arrancando .flotante { opacity: 0; }
   body:has(#hoja.abierta) .toasts { top: 72px; bottom: auto; }
 }
 @media (max-width: 340px) { .pestana { font-size: 10px; } }
-.mosaico--socia:not([class*="tono-"]) { border-style: dashed; }
+.mosaico--socia:not([class*="tono-"]):not(.mosaico--total):not(.mosaico--nueva) { border-style: dashed; }

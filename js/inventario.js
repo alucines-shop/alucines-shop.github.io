@@ -25,7 +25,7 @@ const MAX_PIEZAS = 120;   // por guardada: pieza + movimiento = 2 operaciones; t
 
 let ctx;   // { store, esAdmin, socias, pintar, necesitaRed }
 const S = { productos: [], piezas: [] };
-const ver = { seg: 'disp', tipo: '', q: '', duena: '' };   // duena: '' = todas · id de socia · '-' = sin asignar
+const ver = { seg: 'disp', tipo: '', q: '', duena: null };   // duena: null = portada con un mosaico por socia · '' = todas · id de socia · '-' = sin asignar
 
 export function escuchar(c) {
   ctx = c; S.productos = []; S.piezas = [];
@@ -104,9 +104,10 @@ export function mosaico(p, alTocar = () => abrirProducto(p)) {
 
 // ===== Pantalla Inventario =====
 export function vista() {
+  if (ver.duena === null) return portada();
   // Filtro por dueña (solo quien ve todo): las personas salen de las prendas mismas.
   const duenas = new Map(S.productos.filter(p => p.activo !== false).map(p => [p.socia || '-', p.socia ? nombreDe(p.socia, p.sociaNombre) : 'Sin asignar']));
-  if (ver.duena && !duenas.has(ver.duena)) ver.duena = '';
+  if (ver.duena && !duenas.has(ver.duena) && !ctx.socias().some(s => s.id === ver.duena)) ver.duena = '';
   const todos = activos().filter(p => !ver.duena || (p.socia || '-') === ver.duena);
   const fDuena = (k, txt, uid) => h('button', { type: 'button', class: 'filtro', 'aria-pressed': String(ver.duena === k), onclick: () => { ver.duena = k; ctx.pintar(); } },
     uid && avatar(txt, uid, true), uid ? primerNombre(txt) : txt);
@@ -132,6 +133,7 @@ export function vista() {
       h('div', { class: 'grupo-btns' },
         h('button', { type: 'button', class: 'btn btn--secundario', onclick: escanearAlta }, icono('scan-barcode'), 'Escanear código'),
         h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar'))),
+    h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { ver.duena = null; ver.q = ''; ctx.pintar(); scrollTo(0, 0); } }, icono('arrow-left'), 'Volver a las socias'),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar en inventario'), icono('search'), buscar),
       duenas.size > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'De quién es' }, icono('list-filter', { clase: 'tenue' }), fDuena('', 'Todas'),
@@ -412,4 +414,26 @@ function formulario(p, codigo = '') {
 
   hoja.abrir(nuevo ? 'Agregar producto' : 'Editar producto', [form],
     [h('button', { type: 'submit', form: 'f-producto', class: 'btn btn--primario' }, icono('check'), nuevo ? 'Guardar' : 'Guardar cambios')]);
+}
+
+// Portada de Inventario (pedido de la dueña, 2026-12-18): un mosaico por socia con su color y "Todo";
+// al tocar uno se abre su stock. "Sin asignar" sale solo si hay prendas sin dueña.
+function portada() {
+  const todo = existencias(), sin = existenciasDe('-');
+  const tile = (id, nombre, cara, n, cls = '') => h('button', { type: 'button', class: 'mosaico mosaico--socia' + cls, 'aria-label': `${nombre}: ${n} en tienda`,
+    onclick: () => { ver.duena = id; ver.seg = 'disp'; ctx.pintar(); scrollTo(0, 0); } },
+    h('div', { class: 'mosaico-cuerpo' }, cara, h('span', { class: 'mosaico-nombre' }, nombre),
+      h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, String(n)), h('span', { class: 'rotulo-chico' }, n === 1 ? 'pieza en tienda' : 'piezas en tienda'))));
+  const circulo = ico => h('span', { class: 'iniciales socia-av socia-av--grande' }, icono(ico));
+  return [
+    h('div', { class: 'encabezado' }, h('p', { class: 'tenue intro-socias' }, 'Toca a una socia para ver su stock.'),
+      h('div', { class: 'grupo-btns' },
+        h('button', { type: 'button', class: 'btn btn--secundario', onclick: escanearAlta }, icono('scan-barcode'), 'Escanear código'),
+        h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar'))),
+    h('div', { class: 'mosaicos' },
+      tile('', 'Todo el inventario', circulo('package'), todo, ' mosaico--total'),
+      ctx.socias().map(s => tile(s.id, s.nombre, avatar(s.nombre, s.id, 'grande'), existenciasDe(s.id), ' tono-' + tonoDe(s.id))),
+      sin > 0 && tile('-', 'Sin asignar', circulo('user-round'), sin)),
+    !ctx.socias().length && h('p', { class: 'tenue' }, ctx.esAdmin() ? 'Agrega a las socias en Más → Socias y ganancias.' : 'Todavía no hay socias.'),
+  ];
 }
