@@ -160,6 +160,7 @@ function demoStore(como, simular) {
   };
   const USUARIOS = {
     admin: { uid: 'demo-admin', email: 'administradora@ejemplo.com', nombre: 'Administradora', verificado: true },
+    socia: { uid: 'demo-ana', email: 'ana@ejemplo.com', nombre: 'Ana Torres', verificado: true },
     pendiente: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: true },
     rechazado: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: true },
     sinverificar: { uid: 'demo-nuevo', email: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', verificado: false },
@@ -239,6 +240,8 @@ function seed(como) {
   const hoy = new Date();
   const miembros = {
     'demo-admin': { correo: 'administradora@ejemplo.com', nombre: 'Administradora', rol: 'admin', activo: true, aprobadoPor: 'demo-admin', aprobadoEl: hoy },
+    'demo-ana': { correo: 'ana@ejemplo.com', nombre: 'Ana Torres', rol: 'socia', activo: true, aprobadoPor: 'demo-admin', aprobadoEl: hoy },
+    'demo-luz': { correo: 'luz@ejemplo.com', nombre: 'Luz Ramírez', rol: 'socia', activo: true, aprobadoPor: 'demo-admin', aprobadoEl: hoy },
   };
   if (como === 'rechazado') miembros['demo-nuevo'] = { correo: 'dueno@ejemplo.com', nombre: 'Dueño de Alucines', rol: 'vendedora', activo: false, aprobadoPor: 'demo-admin', aprobadoEl: hoy };
   const solicitudes = como === 'admin'
@@ -252,7 +255,9 @@ function seed(como) {
    ['perfume', 'Michael Kors', 'Wonderlust', '', 215000, ['100 ml']],
    ['pantalon', 'True Religion', 'Pantalón Ricky straight', 'Azul', 185000, []]].forEach(([tipo, marca, modelo, color, precioCent, tallas], i) => {
     const pid = 'demo-p' + i;
-    productos[pid] = { tipo, marca, modelo, color, precioCent, fotoMini: null, activo: true, creadoPor: 'demo-admin' };
+    // Dueña de cada producto (el último queda sin asignar, como el inventario de antes de 0.11.0).
+    const [duenaUid, duenaNombre] = [['demo-admin', 'Administradora'], ['demo-admin', 'Administradora'], ['demo-ana', 'Ana Torres'], ['demo-luz', 'Luz Ramírez'], [null, null]][i];
+    productos[pid] = { tipo, marca, modelo, color, precioCent, fotoMini: null, activo: true, creadoPor: 'demo-admin', ...(duenaUid && { duenaUid, duenaNombre }) };
     // Códigos UPC de prueba (uno por producto y talla, como los de fábrica: 4000000{i}{talla}+dígito); el perfume queda con uno viejo AL-.
     const upc = talla => { const b = '4000000' + String(i).padStart(2, '0') + String(tallas.indexOf(talla)).padStart(2, '0');
       const s = [...b].reduce((a, d, k) => a + +d * (k % 2 ? 1 : 3), 0); return b + (10 - s % 10) % 10; };

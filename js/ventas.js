@@ -1,7 +1,7 @@
 // Vender y lista de ventas (T8a/T8b): pagadas, o a cuenta de una clienta.
 // No hay contadores: lo vendido y la ganancia se suman de las ventas, así nunca se descuadran.
 import { h, avisar, revisarCampos, hoja } from './ui.js';
-import { icono } from './iconos.js';
+import { icono, avatar } from './iconos.js';
 import { pesos, aCent, pct } from './dinero.js';
 import { diaDe, mesDe } from './fechas.js';
 import * as P from './pendientes.js';
@@ -33,14 +33,48 @@ export function cargarMes() {
 
 const vale = v => v.estado === 'pagada' || v.estado === 'credito';   // lo vendido a cuenta también es venta
 // Para Inicio. La ganancia solo cuenta piezas con costo capturado.
+// Cada línea es de la dueña de su prenda (la venta guarda copia: si después cambia la dueña del producto, el historial no se mueve).
+// porDuena: uid ('-' = sin asignar) → { nombre, vendidoCent, gananciaCent, piezas, sinCosto } del mes; mia = la de la cuenta activa.
 export function resumen() {
-  const hoy = diaDe(), mes = mesDe(), r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0, mes: S?.mes };
+  const hoy = diaDe(), mes = mesDe(), yo = ctx?.yo().uid, r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0, mes: S?.mes, porDuena: new Map() };
+  const de = l => { const k = l.duenaUid || '-';
+    if (!r.porDuena.has(k)) r.porDuena.set(k, { uid: l.duenaUid || null, nombre: l.duenaNombre || 'Sin asignar', vendidoCent: 0, gananciaCent: 0, piezas: 0, sinCosto: 0, hoyCent: 0 });
+    return r.porDuena.get(k); };
   for (const v of S?.ventas || []) if (vale(v)) {
-    if (v.dia === hoy) { r.hoyCent += v.totalCent; r.hoyPiezas += v.lineas.length; }
-    if (v.dia.startsWith(mes)) for (const l of v.lineas) { if (l.costoCent > 0) r.gananciaCent += l.finalCent - l.costoCent; else r.sinCosto++; }
+    if (v.dia === hoy) { r.hoyCent += v.totalCent; r.hoyPiezas += v.lineas.length; for (const l of v.lineas) de(l).hoyCent += l.finalCent; }
+    if (v.dia.startsWith(mes)) for (const l of v.lineas) {
+      const d = de(l); d.vendidoCent += l.finalCent; d.piezas++;
+      if (l.costoCent > 0) { r.gananciaCent += l.finalCent - l.costoCent; d.gananciaCent += l.finalCent - l.costoCent; } else { r.sinCosto++; d.sinCosto++; }
+    }
   }
+  r.mia = r.porDuena.get(yo) || { uid: yo, vendidoCent: 0, gananciaCent: 0, piezas: 0, sinCosto: 0, hoyCent: 0 };
   return r;
 }
+// ===== Resumen y ganancias del mes: el total de la tienda y una fila por persona (una socia solo ve la suya) =====
+export function ganancias() {
+  const r = resumen(), yo = ctx.yo().uid, todo = !ctx.esSocia();
+  if (r.mes !== 'listo') return [vacio('hourglass', 'Cargando las ventas del mes…', 'Un momento.')];
+  const filas = [...r.porDuena.values()].filter(d => todo || d.uid === yo).sort((a, b) => b.gananciaCent - a.gananciaCent);
+  const max = Math.max(1, ...filas.map(d => d.gananciaCent));
+  const fila = d => { const barra = h('div', { class: 'barra-socia' }); barra.style.width = Math.max(2, Math.round(100 * Math.max(0, d.gananciaCent) / max)) + '%';
+    return h('div', { class: 'fila fila-socia' + (d.uid === yo ? ' es-yo' : '') }, d.uid ? avatar(d.nombre, d.uid) : icono('user-round'),
+      h('div', { class: 'fila-texto' }, h('b', null, d.uid === yo ? `${d.nombre} (tú)` : d.nombre),
+        h('span', null, `${piezasTxt(d.piezas)} · vendido ${pesos(d.vendidoCent)}${d.sinCosto ? ` · falta el costo de ${d.sinCosto}` : ''}`), barra),
+      h('span', { class: 'dinero' }, pesos(d.gananciaCent))); };
+  const mes = new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+  return [
+    todo && h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, `Ganancia de la tienda · ${mes}`),
+      h('div', { class: 'dinero ganancias-total' }, pesos(r.gananciaCent)),
+      h('p', { class: 'tenue' }, r.sinCosto ? `Falta capturar el costo de ${piezasTxt(r.sinCosto)}: esas no cuentan en la ganancia.` : 'Ganancia = lo cobrado menos lo que costó cada pieza.')),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, todo ? 'Por persona' : `Mis ganancias · ${mes}`),
+      filas.length ? filas.map(fila) : h('p', { class: 'tenue' }, 'Todavía no hay ventas este mes.')),
+  ];
+}
+
+// Lo que se le acredita a cada dueña en una venta (para el aviso al cobrar).
+const acreditado = lineas => { const m = new Map();
+  for (const l of lineas) { const k = l.duenaNombre || 'Sin asignar'; m.set(k, (m.get(k) || 0) + l.finalCent); }
+  return [...m]; };
 
 export const piezasTxt = n => n === 1 ? '1 pieza' : `${n} piezas`;
 const boton = (clase, ico, txt, onclick) => h('button', { type: 'button', class: 'btn btn--' + clase, onclick }, icono(ico), txt);
@@ -52,7 +86,8 @@ const hora = f => new Date(milis(f)).toLocaleString('es-MX', { day: 'numeric', m
 const lineasCarro = () => carro.map(id => {
   const x = Inv.piezaViva(id), p = x?.estado === 'disponible' && Inv.producto(x.productoId);
   return p && p.activo !== false ? { piezaId: id, productoId: p.id, desc: [p.marca, p.modelo, p.color].filter(Boolean).join(' '), talla: String(x.talla),
-    codigo: x.codigo || '', precioCent: p.precioCent, costoCent: x.costoCent || 0, p } : null;
+    codigo: x.codigo || '', precioCent: p.precioCent, costoCent: x.costoCent || 0,
+    duenaUid: p.duenaUid || null, duenaNombre: p.duenaNombre || null, p } : null;
 }).filter(Boolean);
 function limpiarCarro() {
   const l = lineasCarro();
@@ -252,6 +287,7 @@ function cobro() {
       ctx.pintar();
       hoja.abrir('Venta guardada', [vacio('circle-check-big', `Folio ${folioCorto(id)}`, `${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}`,
         cambio > 0 && h('p', { class: 'cambio' }, `Cambio: ${pesos(cambio)}`),
+        acreditado(v.lineas).length > 1 && h('p', { 'aria-live': 'polite' }, 'Se acreditó: ' + acreditado(v.lineas).map(([n, c]) => `${n.split(' ')[0]} ${pesos(c)}`).join(' · ')),
         debe !== 0 && h('p', null, `${c.nombre} ${Clientas.textoSaldo(c.saldoCent + debe)}.`),
         botonesTicket(v, c?.tel, debe ? c.saldoCent + debe : null),
         !navigator.onLine && h('p', null, 'Sin conexión: se sube sola cuando vuelva el internet.'))],

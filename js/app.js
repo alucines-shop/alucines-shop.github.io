@@ -183,10 +183,14 @@ async function salir() {
 
 // ===== La app =====
 const esAdmin = () => miembro && miembro.activo && miembro.rol === 'admin';
+// Socia: entra con su cuenta y ve su mercancía y sus ganancias (más las cuentas generales de la tienda).
+const esSocia = () => !!miembro && miembro.rol === 'socia';
+const quienSoy = () => ({ uid: yo.uid, nombre: miembro.nombre || yo.nombre || yo.email || '' });
+const socias = () => S.miembros.filter(m => m.activo);
 
 function entrarApp() {
   $('#acceso').hidden = true; $('#app').hidden = false;
-  $('#top-quien').textContent = (miembro.nombre || yo.nombre || yo.email) + (esAdmin() ? ' · administrador' : '');
+  $('#top-quien').textContent = (miembro.nombre || yo.nombre || yo.email) + (esAdmin() ? ' · administrador' : esSocia() ? ' · socia' : '');
   quitarSplash();
   if (!escuchando) {
     escuchando = true;
@@ -194,11 +198,11 @@ function entrarApp() {
       store.listen('solicitudes', null, l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
       store.listen('miembros', null, l => { S.miembros = l; pintar(); }, e => console.warn(e));
     }
-    Inv.escuchar({ store, esAdmin, pintar, necesitaRed });
+    Inv.escuchar({ store, esAdmin, esSocia, yo: quienSoy, socias, pintar, necesitaRed });
     Clientas.escuchar({ store, esAdmin, pintar, necesitaRed, verVenta: Ventas.detalle });
     Conteo.escuchar({ pintar });
     Caja.escuchar({ store, esAdmin, pintar, necesitaRed });
-    Ventas.escuchar({ store, esAdmin, pintar, necesitaRed, abrir, ir: t => { subvista = null; ir(t); } });
+    Ventas.escuchar({ store, esAdmin, esSocia, yo: quienSoy, pintar, necesitaRed, abrir, ir: t => { subvista = null; ir(t); } });
     if (navigator.onLine) P.revisarAlAbrir(store).catch(e => console.warn(e));
   }
   ir(pestana);
@@ -213,7 +217,7 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', conteo: 'Contar inventario' };
+const TITULOS = { inicio: 'Inicio', ganancias: 'Resumen y ganancias', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', conteo: 'Contar inventario' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -265,6 +269,7 @@ function pronto(ico, txt) {
     h('div', { class: 'vacio-ilustracion' }, icono(ico)), h('h3', null, 'Muy pronto'), h('p', null, txt))];
 }
 const abrirVentas = () => { abrir('ventas'); Ventas.cargarMes(); };
+const abrirGanancias = () => { abrir('ganancias'); Ventas.cargarMes(); };
 const volver = () => h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver');
 const abrir = sv => { subvista = sv; pintar(); window.scrollTo(0, 0); };
 
@@ -285,8 +290,10 @@ const VISTAS = {
           icono('chevron-right', { clase: 'ico-fin' }))),
       h('div', { class: 'kpis' },
         kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrirVentas() }),
-        esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancia', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
-          pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes', tipo: 'ok', onclick: Ventas.cargarMes }),
+        esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancia de la tienda', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
+          pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes', tipo: 'ok', onclick: abrirGanancias }),
+        kpi({ ico: 'wallet', tit: 'Mis ganancias', valor: v.mes === 'listo' ? pesos(v.mia.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
+          pie: `Este mes · hoy ${pesos(v.mia.hoyCent)} de tus prendas`, tipo: 'ok', onclick: abrirGanancias }),
         kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(deben.cent), pie: deben.n === 1 ? '1 clienta' : `${deben.n} clientas`, tipo: 'error', onclick: () => ir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
         kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
@@ -305,6 +312,7 @@ const VISTAS = {
   ventas: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'), ...Ventas.lista()],
   clientas: Clientas.vista,
   conteo: () => [volver(), ...Conteo.vista()],
+  ganancias: () => [volver(), ...Ventas.ganancias()],
   mas() {
     const m = (ico, tit, sub) => menu(ico, tit, sub, () => avisar('Este apartado viene muy pronto.'));
     const n = S.solicitudes.length;
@@ -320,7 +328,7 @@ const VISTAS = {
         menu('receipt-text', 'Ventas', 'Las de este mes', () => abrirVentas()),
         m('arrow-left-right', 'Cambios y devoluciones', 'Tallas y defectos'),
         m('badge-percent', 'Promociones', 'Descuentos con fecha'),
-        m('chart-column', 'Resumen y ganancias', 'Día, semana y mes'),
+        menu('chart-column', 'Resumen y ganancias', esSocia() ? 'Mis ganancias del mes' : 'Del mes, por persona', abrirGanancias),
         m('database-backup', 'Respaldo', 'Descargar en Excel'),
         esAdmin() && menu('trash-2', 'Papelera', 'Recuperar lo borrado', () => abrir('papelera')),
         esAdmin() && menu('user-cog', 'Cuentas', n ? `${n} por aprobar` : 'Quién puede entrar', () => abrir('cuentas'), n > 0),
@@ -335,7 +343,8 @@ const VISTAS = {
       h('div', { class: 'fila-texto' }, h('b', null, titulo), h('span', null, detalle)), h('div', { class: 'fila-acciones' }, acciones));
     const pend = S.solicitudes.map(s => {
       const rol = h('select', { 'aria-label': 'Qué puede hacer', class: 'rol' },
-        h('option', { value: 'vendedora', selected: true }, 'Vendedora (vende y aparta)'),
+        h('option', { value: 'socia', selected: true }, 'Socia (su mercancía y sus ganancias)'),
+        h('option', { value: 'vendedora' }, 'Vendedora (vende y aparta)'),
         h('option', { value: 'admin' }, 'Administrador (puede todo)'));
       return fila(iniciales(s.nombre), s.nombre || 'Sin nombre', s.correo || '', rol,
         h('button', { type: 'button', class: 'btn btn--primario btn--chico', onclick: () => aprobar(s, rol.value) }, icono('user-check'), 'Aprobar'),
@@ -347,7 +356,7 @@ const VISTAS = {
       const estado = h('span', { class: 'chip ' + (m.activo ? 'chip--ok' : 'chip--error') },
         icono(m.activo ? 'circle-check' : 'ban', { tam: 16 }), m.activo ? 'Con acceso' : 'Sin acceso');
       return fila(ini, m.nombre || m.correo,
-        `${m.correo || ''} · ${m.rol === 'admin' ? 'Administrador' : 'Vendedora'}`, estado,
+        `${m.correo || ''} · ${{ admin: 'Administrador', socia: 'Socia' }[m.rol] || 'Vendedora'}`, estado,
         m.id === yo.uid ? h('span', { class: 'tenue' }, 'Eres tú')
           : m.activo && m.rol === 'admin' ? h('span', { class: 'tenue' }, 'Administrador: solo se quita en la consola de Firebase')
           : m.activo ? h('button', { type: 'button', class: 'btn btn--peligro btn--chico', onclick: () => cambiarAcceso(m, false) }, icono('user-x'), 'Quitar acceso')
@@ -398,8 +407,8 @@ const VISTAS = {
 
 async function aprobar(s, rol) {
   if (necesitaRed()) return;
-  rol = rol === 'admin' ? 'admin' : 'vendedora';
-  const que = rol === 'admin' ? 'como ADMINISTRADOR (podrá hacer todo, también aprobar cuentas)' : 'como vendedora';
+  rol = ['admin', 'socia'].includes(rol) ? rol : 'vendedora';
+  const que = { admin: 'como ADMINISTRADOR (podrá hacer todo, también aprobar cuentas)', socia: 'como SOCIA (verá su mercancía y sus ganancias)' }[rol] || 'como vendedora';
   if (!confirm(`¿Dar acceso a ${s.nombre} (${s.correo}) ${que}?`)) return;
   try {
     await store.commit([

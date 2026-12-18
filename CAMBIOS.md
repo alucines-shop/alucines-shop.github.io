@@ -2,6 +2,13 @@
 
 Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale de ahí) y lleva su etiqueta `git tag v<versión>`.
 
+## 0.11.0 — 2026-12-17 (4 socias: cada prenda tiene su dueña)
+- Cada producto lleva su dueña (`duenaUid` + `duenaNombre`). Alta: campo "¿De quién es?"; la socia solo da de alta lo suyo. Lo de antes queda "Sin asignar" hasta que un admin lo edite.
+- La venta es una sola, pero cada línea guarda la dueña de la prenda (copia: el historial no cambia). Al cobrar prendas de varias: "Se acreditó: …".
+- Inicio: "Ganancia de la tienda" (admin) y "Mis ganancias" de la cuenta activa. Más → Resumen y ganancias: total y una fila por persona.
+- Inventario: filtro por dueña y chip con su nombre en cada mosaico. Una socia solo ve y vende lo suyo.
+- Cuentas: rol nuevo "Socia". Reglas: `socia` en miembros; productos con dueña, solo un admin la cambia.
+
 ## 0.10.0 — 2026-12-16 (lector de códigos de barras)
 - Se usan los códigos de barras de fábrica de las prendas (UPC/EAN) con el lector USB de la laptop o con la cámara (Android con el lector del navegador; iPhone con `js/vendor/barcode-detector-3.2.6`, que se baja la primera vez que se usa).
 - Inventario → Escanear código: si el código ya existe suma 1 pieza (con confirmación o "No preguntar en esta sesión"); si es nuevo abre el producto con el código puesto, o se agrega a uno que ya existe. Un código = una talla. Avisa si el código ya está en otro producto.

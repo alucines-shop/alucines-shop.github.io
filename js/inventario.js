@@ -2,7 +2,7 @@
 // Cada pieza física es un documento en piezas/ con su estado; las tallas del mosaico se cuentan de las piezas vivas.
 // Todo lo que entra o sale deja su renglón en movimientos/ (kardex, solo se agrega).
 import { h, avisar, revisarCampos, hoja } from './ui.js';
-import { icono } from './iconos.js';
+import { icono, avatar } from './iconos.js';
 import { pesos, aCent } from './dinero.js';
 import { diaDe } from './fechas.js';
 import * as P from './pendientes.js';
@@ -23,9 +23,9 @@ const VIVAS = ['disponible', 'apartada', 'publicada_ml', 'publicada_amazon', 'en
 const MAX_CENT = 99999999;   // $999,999.99: más es un error de dedo
 const MAX_PIEZAS = 120;   // por guardada: pieza + movimiento = 2 operaciones; todo debe caber en UN paquete (400) para que sea todo o nada
 
-let ctx;   // { store, esAdmin, pintar, necesitaRed }
+let ctx;   // { store, esAdmin, esSocia, yo, socias, pintar, necesitaRed }
 const S = { productos: [], piezas: [] };
-const ver = { seg: 'disp', tipo: '', q: '' };
+const ver = { seg: 'disp', tipo: '', q: '', duena: '' };   // duena: '' = todas · uid · '-' = sin asignar
 
 export function escuchar(c) {
   ctx = c; S.productos = []; S.piezas = [];
@@ -52,7 +52,9 @@ export function tallasDe(p) {
   return new Map([...r].sort(([a], [b]) => ordenTalla(p.tipo, a, b)));
 }
 // Para Vender: productos activos, pieza o producto por id, y búsqueda por texto (también por código de pieza).
-export const activos = () => S.productos.filter(p => p.activo !== false)
+// Una socia solo ve y vende lo suyo; el dueño y la administradora ven todo.
+export const deMiVista = p => !ctx.esSocia() || p.duenaUid === ctx.yo().uid;
+export const activos = () => S.productos.filter(p => p.activo !== false && deMiVista(p))
   .sort((a, b) => String(a.marca).localeCompare(String(b.marca), 'es') || String(a.modelo).localeCompare(String(b.modelo), 'es'));
 export const piezaViva = id => S.piezas.find(x => x.id === id);
 // [{ x: pieza, p: producto }] de lo que está en la tienda, en el orden del inventario (para vender por código y contar).
@@ -80,19 +82,29 @@ export function vitrina(p, alt = '') {
   return h('div', { class: 'vitrina' + (esFotoMini(p.fotoMini) ? '' : ' vitrina--sin-foto') },
     esFotoMini(p.fotoMini) ? h('img', { src: p.fotoMini, alt, loading: 'lazy' }) : icono(TIPOS[p.tipo]?.ico || 'package'));
 }
+// Dueña de la prenda: avatar + primer nombre (o "Sin asignar" en lo de antes de 0.11.0).
+const primerNombre = n => String(n || '').trim().split(/\s+/)[0];
+export const chipDuena = (uid, nombre) => h('span', { class: 'chip-duena' }, uid ? avatar(nombre, uid, true) : icono('user-round', { tam: 16 }),
+  uid ? (uid === ctx.yo().uid ? 'Mía' : primerNombre(nombre)) : 'Sin asignar');
 export function mosaico(p, alTocar = () => abrirProducto(p)) {
-  return h('button', { type: 'button', class: 'mosaico', 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}`, onclick: alTocar },
+  return h('button', { type: 'button', class: 'mosaico', 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}${ctx.esSocia() ? '' : ', de ' + (p.duenaNombre || 'nadie todavía')}`, onclick: alTocar },
     vitrina(p),
     h('div', { class: 'mosaico-cuerpo' },
       h('span', { class: 'mosaico-marca' }, p.marca),
       h('span', { class: 'mosaico-nombre' }, [p.modelo, p.color].filter(Boolean).join(' · ')),
       h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, pesos(p.precioCent))),
-      chipsTallas(p)));
+      chipsTallas(p),
+      !ctx.esSocia() && !ver.duena && chipDuena(p.duenaUid, p.duenaNombre)));
 }
 
 // ===== Pantalla Inventario =====
 export function vista() {
-  const todos = activos();
+  // Filtro por dueña (solo quien ve todo): las personas salen de las prendas mismas.
+  const duenas = new Map(S.productos.filter(p => p.activo !== false).map(p => [p.duenaUid || '-', p.duenaNombre || 'Sin asignar']));
+  if (ver.duena && !duenas.has(ver.duena)) ver.duena = '';
+  const todos = activos().filter(p => !ver.duena || (p.duenaUid || '-') === ver.duena);
+  const fDuena = (k, txt, uid) => h('button', { type: 'button', class: 'filtro', 'aria-pressed': String(ver.duena === k), onclick: () => { ver.duena = k; ctx.pintar(); } },
+    uid && avatar(txt, uid, true), uid ? primerNombre(txt) : txt);
   const conDisp = new Set(S.piezas.filter(x => x.estado === 'disponible').map(x => x.productoId));
   const disp = todos.filter(p => conDisp.has(p.id)), agot = todos.filter(p => !conDisp.has(p.id));
   const caja = h('div', { class: 'mosaicos mosaicos--anchos' });
@@ -117,6 +129,8 @@ export function vista() {
         h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar'))),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar en inventario'), icono('search'), buscar),
+      !ctx.esSocia() && duenas.size > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'De quién es' }, icono('list-filter', { clase: 'tenue' }), fDuena('', 'Todas'),
+        [...duenas].sort(([a], [b]) => (a === '-') - (b === '-')).map(([uid, n]) => fDuena(uid, n, uid !== '-' && uid))),
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), Object.entries(TIPOS).map(([k, t]) => filtro(k, t.n)))),
     h('div', { class: 'leyenda leyenda--inv', 'aria-label': 'Qué significa cada color' },
       h('span', null, h('i', { class: 'l-disp' }), 'Disponible'), h('span', null, h('i', { class: 'l-apar' }), 'Apartada'),
@@ -142,6 +156,7 @@ function abrirProducto(p) {
     h('p', { class: 'rotulo rotulo--espacio' }, 'Datos'),
     h('dl', { class: 'datos' },
       dato('Tipo', TIPOS[p.tipo]?.u || TIPOS[p.tipo]?.n || p.tipo),
+      !ctx.esSocia() && dato('De quién es', p.duenaNombre || 'Sin asignar (edítalo para elegir)'),
       dato('Disponibles', String(disponibles(p))),
       admin && dato('Costo por pieza', costo == null ? 'Sin capturar' : (conCosto.length < piezas.length ? 'Promedio ' : '') + pesos(costo)),
       admin && dato('Ganancia por pieza', costo == null ? '—' : pesos(p.precioCent - costo))),
@@ -222,7 +237,7 @@ function opsPieza(pid, talla, color, codigo, costoCent, dia) {
 function usosDe(codigo) {
   const r = new Map();
   for (const x of S.piezas) { const p = x.codigo === codigo && producto(x.productoId);
-    if (p && p.activo !== false && !r.has(p.id + '|' + x.talla)) r.set(p.id + '|' + x.talla, { p, talla: String(x.talla), x }); }
+    if (p && p.activo !== false && deMiVista(p) && !r.has(p.id + '|' + x.talla)) r.set(p.id + '|' + x.talla, { p, talla: String(x.talla), x }); }
   return [...r.values()];
 }
 const nombre = p => [p.marca, p.modelo, p.color].filter(Boolean).join(' ');
@@ -283,6 +298,17 @@ function formulario(p, codigo = '') {
     onkeydown: e => { if (e.key === 'Enter') e.preventDefault(); } });   // el Enter del lector no guarda el formulario
   const cambiar = codigo && h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => { iCodigo.readOnly = false; cambiar.hidden = true; iCodigo.select(); } }, icono('pencil'), 'Cambiar');
 
+  // ¿De quién es? Una socia solo da de alta lo suyo (ya elegido). El dueño elige; sin valor por omisión para que no se equivoque.
+  const yoMismo = ctx.yo();
+  let duena = ctx.esSocia() ? { uid: yoMismo.uid, nombre: yoMismo.nombre } : p?.duenaUid ? { uid: p.duenaUid, nombre: p.duenaNombre } : null;
+  const gDuena = h('div', { class: 'opciones', role: 'group', 'aria-labelledby': 'p-duena-et', id: 'p-duena', tabindex: '-1' });
+  const personas = () => { const l = ctx.socias().map(m => ({ uid: m.id, nombre: m.nombre || m.correo || 'Sin nombre' }));
+    if (duena && !l.some(m => m.uid === duena.uid)) l.push(duena); return l; };
+  const pintarDuena = () => gDuena.replaceChildren(...(ctx.esSocia()
+    ? [h('span', { class: 'chip-duena' }, avatar(duena.nombre, duena.uid, true), 'Tuyo', icono('lock', { tam: 16 }))]
+    : personas().map(m => h('button', { type: 'button', class: 'opcion', 'aria-pressed': String(duena?.uid === m.uid),
+      onclick: () => { duena = m; pintarDuena(); } }, avatar(m.nombre, m.uid, true), primerNombre(m.nombre)))));
+
   // Tipo (botones de opción); al cambiarlo cambian las tallas sugeridas
   const gTipo = h('div', { class: 'opciones', role: 'group', 'aria-labelledby': 'p-tipo-et', id: 'p-tipo', tabindex: '-1' });
   const pintarTipos = () => gTipo.replaceChildren(...Object.entries(TIPOS).map(([k, t]) => h('button', { type: 'button', class: 'opcion', 'aria-pressed': String(tipo === k),
@@ -320,6 +346,7 @@ function formulario(p, codigo = '') {
   iOtra.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); otra(); } });
 
   const form = h('form', { class: 'form-producto', novalidate: true, id: 'f-producto', onsubmit: e => { e.preventDefault(); guardar(); } },
+    h('div', { class: 'campo' }, h('span', { class: 'etiqueta', id: 'p-duena-et' }, '¿De quién es?'), gDuena),
     h('div', { class: 'campo' }, h('span', { class: 'etiqueta', id: 'p-tipo-et' }, 'Tipo'), gTipo),
     campo('p-marca', 'Marca', iMarca), h('datalist', { id: 'p-marcas' }, marcas.map(m => h('option', { value: m }))),
     campo('p-modelo', 'Modelo o descripción', iModelo),
@@ -334,7 +361,7 @@ function formulario(p, codigo = '') {
     lista,
     admin && campo('p-costo', 'Lo que te costó cada pieza (opcional)', h('div', { class: 'entrada-con-prefijo' }, h('span', null, '$'), iCosto),
       'Si viene de una compra en EE. UU., después se calcula solo.'));
-  pintarTipos(); pintarFoto(); pintarTallas();
+  pintarDuena(); pintarTipos(); pintarFoto(); pintarTallas();
 
   function guardar() {
     const tope = c => c != null && c <= MAX_CENT ? c : null;   // centavos con tope; null = mal escrito o demasiado grande
@@ -342,6 +369,7 @@ function formulario(p, codigo = '') {
     const cod = iCodigo.value.trim() ? normalizar(iCodigo.value) : { ok: true, codigo: '' };
     const ok = revisarCampos(form, [
       [iCodigo, !cod.ok ? cod.txt : cod.codigo && Object.keys(cant).length > 1 ? 'Un código es de una sola talla: deja solo una, o guarda y escanea la etiqueta de la otra.' : ''],
+      [gDuena, duena ? '' : 'Elige de quién es esta mercancía.'],
       [gTipo, tipo ? '' : 'Elige el tipo.'],
       [iMarca, iMarca.value.trim() ? '' : 'Escribe la marca.'],
       [iModelo, iModelo.value.trim() ? '' : 'Escribe el modelo o una descripción corta.'],
@@ -354,7 +382,7 @@ function formulario(p, codigo = '') {
     const otros = cod.codigo && n ? usosDe(cod.codigo).filter(z => z.p.id !== p?.id) : [];
     if (otros.length && !confirm(`Ese código ya está en ${nombre(otros[0].p)}, talla ${otros[0].talla}.\n¿Seguro que esta pieza es otro producto?`)) return;
     const { store } = ctx, dia = diaDe();
-    const datos = { tipo, marca: iMarca.value.trim(), modelo: iModelo.value.trim(), color: iColor.value.trim(), precioCent: precio, fotoMini: esFotoMini(foto) ? foto : null };
+    const datos = { duenaUid: duena.uid, duenaNombre: duena.nombre.slice(0, 60), tipo, marca: iMarca.value.trim(), modelo: iModelo.value.trim(), color: iColor.value.trim(), precioCent: precio, fotoMini: esFotoMini(foto) ? foto : null };
     const pid = p?.id || store.newId('productos');
     const ops = [nuevo ? { t: 'set', c: 'productos', id: pid, data: { ...datos, activo: true, dia } } : { t: 'update', c: 'productos', id: pid, data: datos }];
     for (const [t, k] of Object.entries(cant)) for (let i = 0; i < k; i++) ops.push(...opsPieza(pid, t, datos.color, cod.codigo, costo || 0, dia));

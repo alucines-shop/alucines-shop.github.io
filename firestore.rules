@@ -31,7 +31,7 @@ service cloud.firestore {
       allow read: if (logueado() && request.auth.uid == uid) || admin();
       allow create, update: if admin()
         && d().keys().hasOnly(['correo', 'nombre', 'rol', 'activo', 'aprobadoPor', 'aprobadoEl'])
-        && d().rol in ['admin', 'vendedora'] && d().activo is bool
+        && d().rol in ['admin', 'vendedora', 'socia'] && d().activo is bool
         && d().aprobadoPor == request.auth.uid
         && (uid != request.auth.uid || (d().rol == 'admin' && d().activo == true)) // nadie se quita su propio acceso
         // A un admin activo no se le baja ni se le quita el acceso desde la app (solo en la consola).
@@ -76,11 +76,14 @@ service cloud.firestore {
     // Productos (T4): solo los campos que escribe js/inventario.js, textos cortos, foto mini JPEG (como esFotoMini de js/fotos.js)
     // y la papelera (activo) solo la mueve un admin.
     function productoOk() {
-      return d().keys().hasOnly(['tipo', 'marca', 'modelo', 'color', 'precioCent', 'fotoMini', 'activo', 'dia', 'opId', 'vendidas', 'notas',
+      return d().keys().hasOnly(['duenaUid', 'duenaNombre', 'tipo', 'marca', 'modelo', 'color', 'precioCent', 'fotoMini', 'activo', 'dia', 'opId', 'vendidas', 'notas',
           'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
         && d().tipo in ['tenis', 'ropa', 'pantalon', 'bolsa', 'gorra', 'accesorio', 'perfume']
         && d().marca is string && d().marca.size() > 0 && d().marca.size() <= 40
         && d().modelo is string && d().modelo.size() > 0 && d().modelo.size() <= 80
+        // 0.11.0: dueña de la mercancía (una de las socias). Toda alta la trae; lo de antes puede no tenerla hasta que un admin la asigne.
+        && (!('duenaUid' in d()) || d().duenaUid is string)
+        && (!('duenaUid' in d()) || (d().duenaUid is string && d().duenaUid.size() > 0 && d().duenaUid.size() <= 128 && d().duenaNombre is string && d().duenaNombre.size() > 0 && d().duenaNombre.size() <= 60))
         && txt('color', 40) && txt('dia', 10) && txt('opId', 40) && textosCortos()
         && cent(d().precioCent) && d().activo is bool
         && (!('vendidas' in d()) || cent(d().vendidas))
@@ -89,8 +92,11 @@ service cloud.firestore {
     }
     match /tiendas/alucines/productos/{id} {
       allow read: if miembro();
-      allow create: if miembro() && firmaAlCrear() && productoOk() && d().activo == true;
-      allow update: if miembro() && firmaAlCambiar() && productoOk() && (d().activo == resource.data.get('activo', true) || admin());
+      allow create: if miembro() && firmaAlCrear() && productoOk() && d().activo == true && 'duenaUid' in d() && (admin() || d().duenaUid == request.auth.uid);
+      allow update: if miembro() && firmaAlCambiar() && productoOk() && (d().activo == resource.data.get('activo', true) || admin())
+        // Solo un admin cambia o asigna la dueña; una socia solo edita lo suyo.
+        && (admin() || (resource.data.get('duenaUid', null) == request.auth.uid && d().get('duenaUid', null) == request.auth.uid)
+            || (miembro() && get(yo()).data.rol == 'vendedora' && igual('duenaUid') && igual('duenaNombre')));
       allow delete: if admin();
     }
 

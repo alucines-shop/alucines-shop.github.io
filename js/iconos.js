@@ -27,3 +27,11 @@ export function iniciales(nombre) {
   el.textContent = t;
   return el;
 }
+/** Avatar de una socia: iniciales con un aro de color fijo por persona (el color nunca va solo: siempre con nombre o iniciales). */
+export function avatar(nombre, uid, chico = false) {
+  const el = iniciales(nombre);
+  const n = [...String(uid || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 4;
+  el.classList.add('socia-av', 'aro-' + n);
+  if (chico) el.classList.add('socia-av--chico');
+  return el;
+}
