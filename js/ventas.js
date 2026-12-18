@@ -1,7 +1,7 @@
 // Vender y lista de ventas (T8a/T8b): pagadas, o a cuenta de una clienta.
 // No hay contadores: lo vendido y la ganancia se suman de las ventas, así nunca se descuadran.
 import { h, avisar, revisarCampos, hoja } from './ui.js';
-import { icono, avatar, tonoDe } from './iconos.js';
+import { icono, avatar, tonoDe, TONOS } from './iconos.js';
 import { pesos, aCent, pct } from './dinero.js';
 import { diaDe, mesDe } from './fechas.js';
 import * as P from './pendientes.js';
@@ -50,7 +50,7 @@ export function resumen() {
   return r;
 }
 
-// ===== Socias y ganancias: un mosaico por socia (abre su perfil) + uno con el total y la comparativa =====
+// ===== Socios y ganancias: un mosaico por socia (abre su perfil) + uno con el total y la comparativa =====
 const mesTxt = () => new Date().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
 const primero = n => String(n || '').trim().split(/\s+/)[0];
 // Las socias de la lista, más quien tenga ventas este mes y ya no esté (y "Sin asignar" si hay).
@@ -63,47 +63,49 @@ function personas(r) {
 let sel = null;   // socia abierta en su perfil
 const tono = id => id && id !== '-' ? ' tono-' + tonoDe(id) : '';
 const cara = s => s.id === '-' ? h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('user-round')) : avatar(s.nombre, s.id, 'grande');
-const atras = () => h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => ctx.abrir('ganancias') }, icono('arrow-left'), 'Volver a Socias');
+const atras = () => h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => ctx.abrir('ganancias') }, icono('arrow-left'), 'Volver a Socios');
 
 export function ganancias() {
   const r = resumen(), cargando = r.mes !== 'listo', lista = personas(r);
   const ganTxt = c => cargando ? '…' : pesos(c);
   return [
-    h('p', { class: 'tenue intro-socias' }, `Ganancias de ${mesTxt()}. Toca a una socia para ver lo suyo.`),
-    ctx.esAdmin() && !ctx.socias().length && h('div', { class: 'grupo-btns' }, boton('primario', 'user-plus', 'Agregar socia', () => editarSocia())),
+    h('p', { class: 'tenue intro-socias' }, `Ganancias de ${mesTxt()}. Toca a un socio para ver lo suyo.`),
+    ctx.esAdmin() && !ctx.socias().length && h('div', { class: 'grupo-btns' }, boton('primario', 'user-plus', 'Agregar socio', () => editarSocia())),
     h('div', { class: 'mosaicos' },
       h('button', { type: 'button', class: 'mosaico mosaico--socia mosaico--total', onclick: () => ctx.abrir('comparativa') },
         h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('chart-column')),
           h('span', { class: 'mosaico-nombre' }, 'Total de la tienda'),
-          h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, ganTxt(r.gananciaCent)), h('span', { class: 'rotulo-chico' }, 'Comparar a todas')))),
+          h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, ganTxt(r.gananciaCent)), h('span', { class: 'rotulo-chico' }, 'Comparar a todos')))),
       lista.map(s => h('button', { type: 'button', class: 'mosaico mosaico--socia' + tono(s.id), 'aria-label': `${s.nombre}: ganancia ${ganTxt(s.gananciaCent)}`, onclick: () => { sel = s.id; ctx.abrir('socia'); } },
         h('div', { class: 'mosaico-cuerpo' }, cara(s), h('span', { class: 'mosaico-nombre' }, s.nombre),
           h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, ganTxt(s.gananciaCent)), h('span', { class: 'rotulo-chico' }, `${Inv.existenciasDe(s.id)} en tienda`))))),
       ctx.esAdmin() && h('button', { type: 'button', class: 'mosaico mosaico--socia mosaico--nueva', onclick: () => editarSocia() },
-        h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('user-plus')), h('span', { class: 'mosaico-nombre' }, 'Agregar socia')))),
+        h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('user-plus')), h('span', { class: 'mosaico-nombre' }, 'Agregar socio')))),
   ];
 }
 
 // Perfil de una socia: su ganancia, lo vendido, lo que tiene en tienda y sus ventas del mes.
 export function perfil() {
   const r = resumen(), s = personas(r).find(x => x.id === sel);
-  if (!s) return [atras(), vacio('user-round', 'Esa socia ya no está', 'Vuelve a la lista.')];
+  if (!s) return [atras(), vacio('user-round', 'Ese socio ya no está', 'Vuelve a la lista.')];
   const cifra = (tit, val) => h('div', null, h('span', { class: 'rotulo-chico' }, tit), h('span', { class: 'dinero' }, val));
   const cargando = r.mes !== 'listo', socia = ctx.socias().find(x => x.id === s.id);
   return [atras(),
     h('div', { class: 'ficha-persona' }, cara(s), h('b', null, s.nombre), h('span', { class: 'tenue' }, mesTxt())),
     // "Sin asignar" no es una persona: son las prendas de antes que aún no tienen dueña. Aquí se explica cómo repartirlas.
     s.id === '-' && h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Prendas que todavía no son de nadie'),
-      h('p', { class: 'tenue' }, ctx.socias().length ? 'Ve a Inventario, abre cada prenda, toca Editar y elige de quién es. Cuando ya no quede ninguna, este mosaico desaparece.'
-        : 'Primero agrega a las socias. Después abre cada prenda en Inventario, toca Editar y elige de quién es.'),
-      ctx.esAdmin() && h('div', { class: 'grupo-btns' }, boton('primario', 'user-plus', 'Agregar socia', () => editarSocia()))),
+      h('p', { class: 'tenue' }, ctx.socias().length ? 'Toca un socio para pasarle todas estas prendas de una vez (o reparte una por una desde Inventario → Editar). Cuando no quede ninguna, este mosaico desaparece.'
+        : 'Primero agrega al socio. Después aquí mismo le pasas todas estas prendas de una vez.'),
+      ctx.esAdmin() && h('div', { class: 'grupo-btns' },
+        ctx.socias().map(x => h('button', { type: 'button', class: 'btn btn--secundario', onclick: () => pasarSinDueno(x) }, avatar(x.nombre, x.id, true), `Pasar a ${x.nombre}`)),
+        boton('fantasma', 'user-plus', 'Agregar socio', () => editarSocia()))),
     h('section', { class: 'tarjeta' }, cargando ? h('p', { class: 'tenue' }, 'Cargando las ventas del mes…') : h('div', { class: 'cifras' },
       cifra('Ganancia del mes', pesos(s.gananciaCent)), cifra('Vendido del mes', pesos(s.vendidoCent)),
       cifra('Vendido hoy', pesos(s.hoyCent)), cifra('Piezas vendidas', String(s.piezas))),
       s.sinCosto > 0 && h('p', { class: 'tenue' }, `Falta el costo de ${piezasTxt(s.sinCosto)}: no cuentan en la ganancia.`)),
     h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, `En tienda: ${piezasTxt(Inv.existenciasDe(s.id))}`),
       h('div', { class: 'grupo-btns' }, boton('secundario', 'package', 'Ver su inventario', () => { Inv.verDeSocia(s.id); ctx.ir('inventario'); }),
-        ctx.esAdmin() && socia && boton('fantasma', 'pencil', 'Cambiar nombre', () => editarSocia(socia)))),
+        ctx.esAdmin() && socia && boton('fantasma', 'pencil', 'Editar socio', () => editarSocia(socia)))),
     h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Lo que vendió este mes'),
       cargando ? null : s.lineas.length ? [...s.lineas].reverse().map(l => h('div', { class: 'fila fila-socia' },
         h('div', { class: 'fila-texto' }, h('b', null, l.desc), h('span', null, `Talla ${l.talla} · ${l.dia.slice(8)}/${l.dia.slice(5, 7)}`)),
@@ -128,7 +130,7 @@ export function comparativa() {
       h('div', { class: 'cifras' }, h('div', null, h('span', { class: 'rotulo-chico' }, 'Ganancia'), h('span', { class: 'dinero ganancias-total' }, pesos(r.gananciaCent))),
         h('div', null, h('span', { class: 'rotulo-chico' }, 'Vendido'), h('span', { class: 'dinero' }, pesos(r.vendidoCent)))),
       h('p', { class: 'tenue' }, r.sinCosto ? `Falta capturar el costo de ${piezasTxt(r.sinCosto)}: esas no cuentan en la ganancia.` : 'Ganancia = lo cobrado menos lo que costó cada pieza.')),
-    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Comparativa'), filas.length ? filas.map(fila) : h('p', { class: 'tenue' }, 'Todavía no hay socias.')),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Comparativa'), filas.length ? filas.map(fila) : h('p', { class: 'tenue' }, 'Todavía no hay socios.')),
   ];
 }
 
@@ -152,7 +154,7 @@ export function porSocia(abrirFolios) {
 export function ventasDeSocia() {
   const r = resumen(), s = personas(r).find(x => x.id === selV), hoy = diaDe();
   const atrasV = h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => ctx.ir('ventas') }, icono('arrow-left'), 'Volver a Ventas');
-  if (!s) return [atrasV, vacio('user-round', 'Esa socia ya no está', 'Vuelve a Ventas.')];
+  if (!s) return [atrasV, vacio('user-round', 'Ese socio ya no está', 'Vuelve a Ventas.')];
   const suyas = [];
   for (const v of S.ventas) if (vale(v)) for (const l of v.lineas) if ((l.socia || '-') === s.id) suyas.push({ l, v });
   suyas.sort((a, b) => milis(b.v.creado) - milis(a.v.creado));
@@ -170,18 +172,42 @@ export function ventasDeSocia() {
 }
 
 // Alta o cambio de nombre de una socia (solo admin). No se borran: así sus ventas viejas siguen a su nombre.
+// "Sin asignar" → un socio: todas las prendas sin dueño pasan a él en un solo paso (con confirmación).
+function pasarSinDueno(x) {
+  const n = Inv.existenciasDe('-');
+  hoja.abrir('Pasar prendas', [h('p', null, `¿Pasar a ${x.nombre} todas las prendas sin dueño (${piezasTxt(n)} en tienda)? Después se puede cambiar una por una con Editar.`)],
+    [h('button', { type: 'button', class: 'btn btn--fantasma', onclick: () => hoja.cerrar() }, 'Cancelar'),
+     h('button', { type: 'button', class: 'btn btn--primario', onclick: async () => {
+       hoja.cerrar();
+       try { const r = await Inv.asignarSinDueno(x);
+         avisar(`Listo: ${r.productos} ${r.productos === 1 ? 'producto pasó' : 'productos pasaron'} a ${x.nombre}.` + (r.trabados ? ` ${r.trabados} no se movieron porque tienen piezas apartadas o publicadas.` : ''));
+         ctx.abrir('ganancias');
+       } catch (e) { console.warn(e); avisar('No se pudo pasar. Revisa el internet e intenta otra vez.', true); }
+     } }, icono('check'), 'Sí, pasarlas')]);
+}
+
+// Con su color (pedido de la dueña, 2026-12-18): el que se elija pinta su círculo y las fichas de sus prendas.
 function editarSocia(s = null) {
   const inp = h('input', { id: 's-nombre', class: 'entrada', maxlength: 60, autocomplete: 'off', value: s?.nombre || '', placeholder: 'Ej. Ana Torres' });
-  const form = h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); guardar(); } }, h('div', { class: 'campo' }, h('label', { for: 's-nombre' }, 'Nombre'), inp));
+  const usados = new Set(ctx.socias().filter(x => x.id !== s?.id).map(x => tonoDe(x.id)));
+  let tono = s ? tonoDe(s.id) : [...TONOS.keys()].find(k => !usados.has(k)) ?? 0;
+  const colores = h('div', { class: 'colores', role: 'radiogroup', 'aria-label': 'Color' });
+  const pintarColores = () => colores.replaceChildren(...TONOS.map((n, k) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === tono),
+    class: 'color-op tono-' + k, 'aria-label': n + (usados.has(k) ? ' (ya lo usa otro socio)' : ''), title: n, onclick: () => { tono = k; pintarColores(); } },
+    k === tono ? icono('check') : null)));
+  pintarColores();
+  const form = h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); guardar(); } },
+    h('div', { class: 'campo' }, h('label', { for: 's-nombre' }, 'Nombre'), inp),
+    h('div', { class: 'campo' }, h('span', { class: 'etiqueta' }, 'Color'), colores, h('p', { class: 'tenue' }, 'Con este color se pintan su círculo y las fichas de sus prendas.')));
   function guardar() {
     const nombre = inp.value.trim().replace(/\s+/g, ' ');
     const igual = ctx.socias().some(x => x.id !== s?.id && x.nombre.toLocaleLowerCase('es') === nombre.toLocaleLowerCase('es'));
-    if (!revisarCampos(form, [[inp, !nombre ? 'Escribe su nombre.' : igual ? 'Ya hay una socia con ese nombre.' : '']])) return;
-    const op = s ? { t: 'update', c: 'socias', id: s.id, data: { nombre } } : { t: 'set', c: 'socias', id: ctx.store.newId('socias'), data: { nombre, activa: true, uid: null } };
+    if (!revisarCampos(form, [[inp, !nombre ? 'Escribe su nombre.' : igual ? 'Ya hay un socio con ese nombre.' : '']])) return;
+    const op = s ? { t: 'update', c: 'socias', id: s.id, data: { nombre, tono } } : { t: 'set', c: 'socias', id: ctx.store.newId('socias'), data: { nombre, tono, activa: true, uid: null } };
     ctx.store.commit([op]).catch(e => { console.warn(e); avisar('No se pudo guardar. Intenta otra vez.', true); });
-    hoja.cerrar(); avisar(s ? 'Nombre cambiado. Las ventas de antes conservan el nombre con que se hicieron.' : `Socia agregada: ${nombre}`);
+    hoja.cerrar(); avisar(s ? 'Socio guardado. Las ventas de antes conservan el nombre con que se hicieron.' : `Socio agregado: ${nombre}`);
   }
-  hoja.abrir(s ? 'Cambiar nombre' : 'Agregar socia', [form],
+  hoja.abrir(s ? 'Editar socio' : 'Agregar socio', [form],
     [h('button', { type: 'button', class: 'btn btn--fantasma', onclick: () => hoja.cerrar() }, 'Cancelar'),
      h('button', { type: 'button', class: 'btn btn--primario', onclick: guardar }, icono('check'), 'Guardar')]);
   setTimeout(() => inp.focus(), 50);
@@ -403,7 +429,7 @@ function cobro() {
       ctx.pintar();
       hoja.abrir('Venta guardada', [vacio('circle-check-big', `Folio ${folioCorto(id)}`, `${piezasTxt(lineas.length)} · ${pesos(s.totalCent)}`,
         cambio > 0 && h('p', { class: 'cambio' }, `Cambio: ${pesos(cambio)}`),
-        acreditado(v.lineas).length > 1 && h('div', { 'aria-live': 'polite' }, h('p', { class: 'rotulo-chico' }, 'Se acreditó a cada socia:'),
+        acreditado(v.lineas).length > 1 && h('div', { 'aria-live': 'polite' }, h('p', { class: 'rotulo-chico' }, 'Se acreditó a cada socio:'),
           acreditado(v.lineas).map(([n, c]) => h('p', null, `${n}: ${pesos(c)}`))),
         debe !== 0 && h('p', null, `${c.nombre} ${Clientas.textoSaldo(c.saldoCent + debe)}.`),
         botonesTicket(v, c?.tel, debe ? c.saldoCent + debe : null),

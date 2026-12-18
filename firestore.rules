@@ -77,12 +77,14 @@ service cloud.firestore {
     // No se borran (sus ventas viejas siguen a su nombre). uid queda en null hasta que tengan cuenta (camino B).
     function sociaActiva(s) { return s is string && exists(DOC('socias', s)) && get(DOC('socias', s)).data.activa == true; }
     function sociaEn() { return sociaActiva(d().socia) && d().sociaNombre is string && d().sociaNombre.size() > 0 && d().sociaNombre.size() <= 60; }
+    // Color del socio (0–5, el que eligió un admin): opcional.
+    function tonoOk() { return !('tono' in d()) || (d().tono is int && d().tono >= 0 && d().tono <= 5); }
     match /tiendas/alucines/socias/{id} {
       allow read: if miembro();
-      allow create: if admin() && firmaAlCrear() && d().keys().hasOnly(['nombre', 'activa', 'uid', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
-        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60 && d().activa is bool && d().uid == null;
-      allow update: if admin() && firmaAlCambiar() && cambia(['nombre', 'activa', 'actualizado', 'actualizadoPor'])
-        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60 && d().activa is bool;
+      allow create: if admin() && firmaAlCrear() && d().keys().hasOnly(['nombre', 'tono', 'activa', 'uid', 'creado', 'creadoPor', 'actualizado', 'actualizadoPor'])
+        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60 && d().activa is bool && d().uid == null && tonoOk();
+      allow update: if admin() && firmaAlCambiar() && cambia(['nombre', 'tono', 'activa', 'actualizado', 'actualizadoPor'])
+        && d().nombre is string && d().nombre.size() > 0 && d().nombre.size() <= 60 && d().activa is bool && tonoOk();
       allow delete: if false;
     }
 

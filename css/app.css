@@ -233,7 +233,7 @@ a.btn { text-decoration: none; }
 .mosaico[class*="tono-"] .talla--apartada { color: #78350F; border-color: #B45309; }
 .mosaico[class*="tono-"] .talla--publicada { color: #1E3A8A; border-color: #1D4ED8; }
 .mosaico[class*="tono-"] .talla--vendida { color: #991B1B; border-color: #B91C1C; }
-.mosaico[class*="tono-"] .socia-av { background: #1B1B1F; color: var(--tono); border-color: #1B1B1F; }
+.mosaico[class*="tono-"] .socia-av { background: var(--tono); color: #1B1B1F; border-color: #1B1B1F; }
 /* Barra de 6 (2026-12-18): Inicio · Inventario · Vender · Caja · Ventas · Más */
 @media (max-width: 1023px) { .pestanas { grid-template-columns: repeat(6, minmax(0, 1fr)); padding-inline: 2px; } .pestana { font-size: 11px; } }
 .ventas-hoy { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-3); flex-wrap: wrap; margin-bottom: var(--espacio-4); }
@@ -241,7 +241,6 @@ a.btn { text-decoration: none; }
 .flotante { position: fixed; left: 0; top: 0; z-index: 0; width: auto; height: 150px; pointer-events: none; user-select: none;
   opacity: .55; filter: drop-shadow(0 0 18px rgba(247, 182, 207, .35)); will-change: transform; }
 @media (min-width: 1024px) { .flotante { height: 210px; } }
-.flotante--quieto { left: auto; right: 4%; top: 30%; transform: rotate(-12deg); }
 body.arrancando .flotante { opacity: 0; }
 /* Avisos en celular: arriba de la barra de cobrar (no la tapan) y, con una hoja abierta, arriba de la pantalla. */
 @media (max-width: 1023px) {
@@ -250,3 +249,9 @@ body.arrancando .flotante { opacity: 0; }
 }
 @media (max-width: 340px) { .pestana { font-size: 10px; } }
 .mosaico--socia:not([class*="tono-"]):not(.mosaico--total):not(.mosaico--nueva) { border-style: dashed; }
+/* 2026-12-18 (pedido de la dueña): el círculo de cada socio va relleno de su color, con letras oscuras. */
+.socia-av[class*="aro-"] { background: var(--aro); color: #1B1B1F; border-color: rgba(0, 0, 0, .35); }
+/* Elegir el color del socio (Agregar / Editar socio). */
+.colores { display: flex; flex-wrap: wrap; gap: var(--espacio-2); }
+.color-op { width: 44px; height: 44px; border-radius: 50%; background: var(--tono); border: 3px solid transparent; display: grid; place-items: center; color: #1B1B1F; cursor: pointer; }
+.color-op[aria-checked="true"] { border-color: var(--color-texto, #fff); box-shadow: 0 0 0 2px #1B1B1F inset; }

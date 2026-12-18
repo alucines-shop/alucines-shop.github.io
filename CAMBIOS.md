@@ -1,5 +1,11 @@
 # Cambios de la app Alucines
 
+## 0.11.2 (2026-12-18)
+- Se dice "socios" en toda la app.
+- Agregar / Editar socio con **color**: su círculo va relleno de ese color y las fichas de sus prendas también (reglas: campo opcional `tono` 0–5).
+- "Sin asignar" → "Pasar a <socio>": todas las prendas sin dueño pasan a ese socio de una vez (las apartadas o publicadas no se mueven).
+- Estrellas y muñeco se mueven siempre, también en computadoras con "reducir movimiento" (el muñeco a media velocidad).
+
 ## 0.11.1 (2026-12-18)
 - Inventario abre con un mosaico por socia (con su color y cuántas piezas tiene) y "Todo el inventario"; al tocar uno se ve su stock, con "Volver a las socias".
 - "Sin asignar" en Socias y ganancias explica qué es y cómo repartir esas prendas; botón "Agregar socia" arriba cuando todavía no hay socias.

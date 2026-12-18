@@ -250,7 +250,7 @@ function seed(como) {
    ['bolsa', 'Coach', 'Bolsa Tote City', 'Camel', 489000, ['Única']],
    ['ropa', 'EA7 Emporio Armani', 'Playera logo', 'Negro', 129000, ['M', 'G', 'XL']],
    ['perfume', 'Michael Kors', 'Wonderlust', '', 215000, ['100 ml']],
-   ['pantalon', 'True Religion', 'Pantalón Ricky straight', 'Azul', 185000, []]].forEach(([tipo, marca, modelo, color, precioCent, tallas], i) => {
+   ['pantalon', 'True Religion', 'Pantalón Ricky straight', 'Azul', 185000, ['32', '34']]].forEach(([tipo, marca, modelo, color, precioCent, tallas], i) => {
     const pid = 'demo-p' + i;
     // Dueña de cada producto (el último queda sin asignar, como el inventario de antes de 0.11.0).
     const [socia, sociaNombre] = [['s-dueno', 'Dueño'], ['s-dueno', 'Dueño'], ['s-ana', 'Ana Torres'], ['s-luz', 'Luz Ramírez'], [null, null]][i];

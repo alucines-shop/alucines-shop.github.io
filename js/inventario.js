@@ -133,7 +133,7 @@ export function vista() {
       h('div', { class: 'grupo-btns' },
         h('button', { type: 'button', class: 'btn btn--secundario', onclick: escanearAlta }, icono('scan-barcode'), 'Escanear código'),
         h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar'))),
-    h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { ver.duena = null; ver.q = ''; ctx.pintar(); scrollTo(0, 0); } }, icono('arrow-left'), 'Volver a las socias'),
+    h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { ver.duena = null; ver.q = ''; ctx.pintar(); scrollTo(0, 0); } }, icono('arrow-left'), 'Volver a los socios'),
     h('div', { class: 'barra-busqueda' },
       h('label', { class: 'buscador' }, h('span', { class: 'solo-lector' }, 'Buscar en inventario'), icono('search'), buscar),
       duenas.size > 1 && h('div', { class: 'filtros', role: 'group', 'aria-label': 'De quién es' }, icono('list-filter', { clase: 'tenue' }), fDuena('', 'Todas'),
@@ -141,7 +141,7 @@ export function vista() {
       h('div', { class: 'filtros', role: 'group', 'aria-label': 'Tipo' }, filtro('', 'Todo'), Object.entries(TIPOS).map(([k, t]) => filtro(k, t.n)))),
     h('div', { class: 'leyenda leyenda--inv', 'aria-label': 'Qué significa cada color' },
       h('span', null, h('i', { class: 'l-disp' }), 'Disponible'), h('span', null, h('i', { class: 'l-apar' }), 'Apartada'),
-      h('span', null, h('i', { class: 'l-pub' }), 'En Mercado Libre / Amazon'), h('span', null, '· El color del recuadro es el de su socia')),
+      h('span', null, h('i', { class: 'l-pub' }), 'En Mercado Libre / Amazon'), h('span', null, '· El color del recuadro es el de su socio')),
     caja,
   ];
 }
@@ -316,7 +316,7 @@ function formulario(p, codigo = '') {
     if (duena && !l.some(m => m.uid === duena.uid)) l.push(duena); return l; };
   const pintarDuena = () => gDuena.replaceChildren(...(fija
     ? [h('span', { class: 'chip-duena' }, avatar(duena.nombre, duena.uid, true), duena.nombre, icono('lock', { tam: 16 }))]
-    : !personas().length ? [h('p', { class: 'tenue' }, 'Primero agrega a las socias en Más → Socias y ganancias.')]
+    : !personas().length ? [h('p', { class: 'tenue' }, 'Primero agrega a los socios en Más → Socios y ganancias.')]
     : personas().map(m => h('button', { type: 'button', class: 'opcion', 'aria-pressed': String(duena?.uid === m.uid),
       onclick: () => { duena = m; pintarDuena(); } }, avatar(m.nombre, m.uid, true), primerNombre(m.nombre)))));
 
@@ -426,7 +426,7 @@ function portada() {
       h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, String(n)), h('span', { class: 'rotulo-chico' }, n === 1 ? 'pieza en tienda' : 'piezas en tienda'))));
   const circulo = ico => h('span', { class: 'iniciales socia-av socia-av--grande' }, icono(ico));
   return [
-    h('div', { class: 'encabezado' }, h('p', { class: 'tenue intro-socias' }, 'Toca a una socia para ver su stock.'),
+    h('div', { class: 'encabezado' }, h('p', { class: 'tenue intro-socias' }, 'Toca a un socio para ver su stock.'),
       h('div', { class: 'grupo-btns' },
         h('button', { type: 'button', class: 'btn btn--secundario', onclick: escanearAlta }, icono('scan-barcode'), 'Escanear código'),
         h('button', { type: 'button', class: 'btn btn--primario', onclick: () => formulario(null) }, icono('plus'), 'Agregar'))),
@@ -434,6 +434,26 @@ function portada() {
       tile('', 'Todo el inventario', circulo('package'), todo, ' mosaico--total'),
       ctx.socias().map(s => tile(s.id, s.nombre, avatar(s.nombre, s.id, 'grande'), existenciasDe(s.id), ' tono-' + tonoDe(s.id))),
       sin > 0 && tile('-', 'Sin asignar', circulo('user-round'), sin)),
-    !ctx.socias().length && h('p', { class: 'tenue' }, ctx.esAdmin() ? 'Agrega a las socias en Más → Socias y ganancias.' : 'Todavía no hay socias.'),
+    !ctx.socias().length && h('p', { class: 'tenue' }, ctx.esAdmin() ? 'Agrega a los socios en Más → Socios y ganancias.' : 'Todavía no hay socios.'),
   ];
+}
+
+// "Sin asignar" → un socio (solo admin, 2026-12-18): cada producto sin dueño y sus piezas no vendidas pasan a él.
+// Los que tienen piezas apartadas o publicadas no se mueven (las reglas tampoco lo dejan). Paquetes de hasta 400 cambios.
+export async function asignarSinDueno(s) {
+  const COMPROMETIDAS = ['apartada', 'publicada_ml', 'publicada_amazon', 'en_full', 'en_fba'];
+  const nombre = s.nombre.slice(0, 60), paquetes = [[]];
+  let productos = 0, trabados = 0, piezas = 0;
+  for (const p of S.productos.filter(p => !p.socia)) {
+    const vivas = S.piezas.filter(x => x.productoId === p.id && x.estado !== 'vendida');
+    if (vivas.some(x => COMPROMETIDAS.includes(x.estado))) { trabados++; continue; }
+    const ops = [{ t: 'update', c: 'productos', id: p.id, data: { socia: s.id, sociaNombre: nombre } },
+      ...vivas.map(x => ({ t: 'update', c: 'piezas', id: x.id, data: { socia: s.id, sociaNombre: nombre } }))];
+    if (paquetes.at(-1).length + ops.length > 390) paquetes.push([]);
+    paquetes.at(-1).push(...ops); productos++; piezas += vivas.length;
+  }
+  if (productos) paquetes.at(-1).push({ t: 'set', c: 'bitacora', id: null, data: { accion: 'cambiar_socia',
+    detalle: `Sin asignar a ${nombre}: ${productos} productos, ${piezas} piezas`.slice(0, 200), fecha: ctx.store.ahora() } });
+  for (const ops of paquetes) if (ops.length) await ctx.store.commit(ops);
+  return { productos, trabados };
 }

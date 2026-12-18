@@ -3,11 +3,11 @@
 //   --cielo-estrellas: "255,255,255|247,182,207|..."   --cielo-fugaz: "247,182,207"   --cielo-densidad: 1
 // Uso: <canvas class="cielo" id="cielo" aria-hidden="true"></canvas> + <script src="js/cielo.js" defer></script>
 // Solo se anima cuando <body> tiene la clase "con-cielo" y la pestaña está visible (ahorra batería).
-// Con "reducir movimiento" se dibuja quieto (sin caída ni fugaces).
+// Se mueve siempre, también con "reducir movimiento" en la computadora (pedido de la dueña, 2026-12-18).
 (() => {
   const cv = document.getElementById('cielo'); if (!cv) return;
   const cx = cv.getContext('2d');
-  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const quieto = false;
   const css = getComputedStyle(document.documentElement);
   const leer = (n, d) => (css.getPropertyValue(n) || '').trim().replace(/^["']|["']$/g, '') || d;
   const COLS = leer('--cielo-estrellas', '255,255,255').split('|').map(s => s.trim()).filter(Boolean);

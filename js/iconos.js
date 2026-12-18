@@ -30,7 +30,15 @@ export function iniciales(nombre) {
 /** Avatar de una socia: iniciales con un aro de color fijo por persona (el color nunca va solo: siempre con nombre o iniciales). */
 // El color sale del lugar de la socia en la lista (hasta 6 socias = 6 colores distintos); si no está en la lista, de su id.
 const tonos = new Map(), N_TONOS = 6;
-export const fijarTonos = ids => { tonos.clear(); ids.forEach((id, i) => tonos.set(id, i % N_TONOS)); };
+// Cada socio usa el color que se le eligió (campo tono 0–5); quien no tiene, el siguiente libre según su lugar en la lista.
+export const TONOS = ['Rosa', 'Azul', 'Lila', 'Durazno', 'Aqua', 'Gris'];
+export const tonoValido = t => Number.isInteger(t) && t >= 0 && t < N_TONOS;
+export function fijarTonos(socios) {
+  tonos.clear();
+  for (const s of socios) if (tonoValido(s.tono)) tonos.set(s.id, s.tono);
+  const usados = new Set(tonos.values());
+  socios.forEach((s, i) => { if (tonos.has(s.id)) return; let t = [...Array(N_TONOS).keys()].find(k => !usados.has(k)) ?? i % N_TONOS; usados.add(t); tonos.set(s.id, t); });
+}
 export const tonoDe = id => tonos.get(id) ?? [...String(id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % N_TONOS;
 export function avatar(nombre, uid, tam = false) {
   const el = iniciales(nombre);

@@ -1,16 +1,16 @@
 // El muñeco de Alucines flotando en el fondo, "perdido en el espacio" (pedido de la dueña, 2026-12-18).
 // Va detrás del contenido en todas las pantallas. Se mueve sin rumbo fijo: cada tanto elige otro punto y otro giro.
-// No se mueve si el celular pide "reducir movimiento", y se pausa cuando la pestaña no se ve (ahorra batería).
+// Siempre en movimiento (con "reducir movimiento", a media velocidad) y se pausa cuando la pestaña no se ve (ahorra batería).
 (() => {
   const el = document.getElementById('flotante'); if (!el) return;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.classList.add('flotante--quieto'); return; }
+  const lento = matchMedia('(prefers-reduced-motion: reduce)').matches ? .5 : 1;   // la dueña lo quiere siempre en movimiento (2026-12-18); con "reducir movimiento", más despacio
   const azar = (a, b) => a + Math.random() * (b - a);
   let x = innerWidth * .6, y = innerHeight * .4, vx = 0, vy = 0, giro = azar(-30, 30), vgiro = azar(-12, 12);
   let meta = null, cambio = 0, antes = 0, corre = false;
   const nuevaMeta = () => {
     const w = el.offsetWidth || 120, h = el.offsetHeight || 280;
     // Otro punto de la pantalla, otra velocidad y otro giro (de 12 a 40 grados por segundo, a la izquierda o a la derecha).
-    meta = { x: azar(-w * .3, innerWidth - w * .7), y: azar(-h * .2, innerHeight - h * .8), vel: azar(25, 60), giro: azar(12, 40) * (Math.random() < .5 ? -1 : 1) };
+    meta = { x: azar(-w * .3, innerWidth - w * .7), y: azar(-h * .2, innerHeight - h * .8), vel: azar(25, 60) * lento, giro: azar(12, 40) * lento * (Math.random() < .5 ? -1 : 1) };
     cambio = azar(4, 9) * 1000;   // cada 4 a 9 segundos cambia de rumbo (o antes, si llega)
   };
   nuevaMeta();

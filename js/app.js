@@ -196,7 +196,7 @@ function entrarApp() {
       store.listen('solicitudes', null, l => { S.solicitudes = l; pintar(); }, e => console.warn(e));
       store.listen('miembros', null, l => { S.miembros = l; pintar(); }, e => console.warn(e));
     }
-    store.listen('socias', null, l => { S.socias = l; fijarTonos(l.map(s => s.id)); pintar(); }, e => console.warn(e));
+    store.listen('socias', null, l => { S.socias = l; fijarTonos(l); pintar(); }, e => console.warn(e));
     Inv.escuchar({ store, esAdmin, socias, pintar, necesitaRed });
     Clientas.escuchar({ store, esAdmin, pintar, necesitaRed, verVenta: Ventas.detalle });
     Conteo.escuchar({ pintar });
@@ -217,7 +217,7 @@ function ir(t) {
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', ganancias: 'Socias y ganancias', socia: 'Socia', comparativa: 'Total y comparativa', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', folios: 'Todas las ventas', ventasSocia: 'Ventas de la socia', conteo: 'Contar inventario' };
+const TITULOS = { inicio: 'Inicio', ganancias: 'Socios y ganancias', socia: 'Socio', comparativa: 'Total y comparativa', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', folios: 'Todas las ventas', ventasSocia: 'Ventas del socio', conteo: 'Contar inventario' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -292,7 +292,7 @@ const VISTAS = {
       h('div', { class: 'kpis' },
         kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrirVentas() }),
         esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancias generales', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
-          pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes · toca para ver a cada socia', tipo: 'ok', onclick: abrirGanancias }),
+          pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes · toca para ver a cada socio', tipo: 'ok', onclick: abrirGanancias }),
         kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(deben.cent), pie: deben.n === 1 ? '1 clienta' : `${deben.n} clientas`, tipo: 'error', onclick: () => abrir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => abrir('clientas') }),
         kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
@@ -331,7 +331,7 @@ const VISTAS = {
         m('warehouse', 'Amazon', 'Publicaciones y depósitos'),
         m('arrow-left-right', 'Cambios y devoluciones', 'Tallas y defectos'),
         m('badge-percent', 'Promociones', 'Descuentos con fecha'),
-        esAdmin() && menu('users', 'Socias y ganancias', 'Lo de cada una y el total', abrirGanancias),
+        esAdmin() && menu('users', 'Socios y ganancias', 'Lo de cada uno y el total', abrirGanancias),
         m('database-backup', 'Respaldo', 'Descargar en Excel'),
         esAdmin() && menu('trash-2', 'Papelera', 'Recuperar lo borrado', () => abrir('papelera')),
         esAdmin() && menu('user-cog', 'Cuentas', n ? `${n} por aprobar` : 'Quién puede entrar', () => abrir('cuentas'), n > 0),
