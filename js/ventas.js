@@ -68,7 +68,7 @@ export function ganancias() {
   const r = resumen(), cargando = r.mes !== 'listo', lista = personas(r);
   const ganTxt = c => cargando ? '…' : pesos(c);
   return [
-    h('p', { class: 'tenue' }, `Ganancias de ${mesTxt()}. Toca a una socia para ver lo suyo.`),
+    h('p', { class: 'tenue intro-socias' }, `Ganancias de ${mesTxt()}. Toca a una socia para ver lo suyo.`),
     h('div', { class: 'mosaicos' },
       h('button', { type: 'button', class: 'mosaico mosaico--socia mosaico--total', onclick: () => ctx.abrir('comparativa') },
         h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('chart-column')),
@@ -131,7 +131,8 @@ function editarSocia(s = null) {
   const form = h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); guardar(); } }, h('div', { class: 'campo' }, h('label', { for: 's-nombre' }, 'Nombre'), inp));
   function guardar() {
     const nombre = inp.value.trim().replace(/\s+/g, ' ');
-    if (!revisarCampos(form, [[inp, nombre ? '' : 'Escribe su nombre.']])) return;
+    const igual = ctx.socias().some(x => x.id !== s?.id && x.nombre.toLocaleLowerCase('es') === nombre.toLocaleLowerCase('es'));
+    if (!revisarCampos(form, [[inp, !nombre ? 'Escribe su nombre.' : igual ? 'Ya hay una socia con ese nombre.' : '']])) return;
     const op = s ? { t: 'update', c: 'socias', id: s.id, data: { nombre } } : { t: 'set', c: 'socias', id: ctx.store.newId('socias'), data: { nombre, activa: true, uid: null } };
     ctx.store.commit([op]).catch(e => { console.warn(e); avisar('No se pudo guardar. Intenta otra vez.', true); });
     hoja.cerrar(); avisar(s ? 'Nombre cambiado. Las ventas de antes conservan el nombre con que se hicieron.' : `Socia agregada: ${nombre}`);

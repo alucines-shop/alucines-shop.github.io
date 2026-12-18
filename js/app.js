@@ -296,7 +296,7 @@ const VISTAS = {
         kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
         kpi({ ico: 'hourglass', tit: 'Por liberar ML / Amazon', valor: pesos(0), pie: 'Esperan depósito', tipo: 'info ancho' }),
       ),
-      h('p', { class: 'tenue nota-pie' }, 'Los números se llenan solos cuando empieces a registrar compras y ventas.'),
+      !v.hoyCent && !Inv.existencias() && h('p', { class: 'tenue nota-pie' }, 'Los números se llenan solos cuando empieces a registrar compras y ventas.'),
     ];
   },
   inventario: Inv.vista,

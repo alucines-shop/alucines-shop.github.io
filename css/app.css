@@ -220,3 +220,4 @@ a.btn { text-decoration: none; }
 .opcion:has(.socia-av) { min-width: 0; } .opcion:has(.socia-av) > :last-child { overflow: hidden; text-overflow: ellipsis; }
 .filtros .filtro { min-height: 44px; }
 .barra-busqueda > .filtros { grid-column: 1 / -1; }
+.intro-socias { margin-bottom: var(--espacio-4); }
