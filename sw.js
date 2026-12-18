@@ -3,11 +3,11 @@
 const APP = 'alucines';
 const CACHE = `${APP}-v${new URL(location).searchParams.get('v') || '0'}`;
 const SHELL = ['./', 'index.html', 'css/tema-base.css', 'css/tema.css', 'css/app.css',
-  'js/app.js', 'js/cielo.js', 'js/iconos.js', 'js/store.js', 'js/config.js', 'js/dinero.js', 'js/fechas.js', 'js/version.js', 'js/pendientes.js', 'js/errores.js', 'js/ui.js', 'js/inventario.js', 'js/caja.js', 'js/ventas.js', 'js/venta-paquete.js', 'js/fotos.js',
+  'js/app.js', 'js/cielo.js', 'js/flotante.js', 'js/iconos.js', 'js/store.js', 'js/config.js', 'js/dinero.js', 'js/fechas.js', 'js/version.js', 'js/pendientes.js', 'js/errores.js', 'js/ui.js', 'js/inventario.js', 'js/caja.js', 'js/ventas.js', 'js/venta-paquete.js', 'js/fotos.js',
   'js/clientas.js', 'js/compartir.js', 'js/ticket.js', 'js/codigo.js', 'js/escaner.js', 'js/conteo.js', 'icons/sprite.svg',
   // El lector de la cámara para iPhone (js/vendor/barcode-detector, ~1 MB) NO va aquí: se guarda solo la primera vez que se usa.
   'css/fuentes/outfit-latin-wght-normal.woff2', 'css/fuentes/inter-latin-wght-normal.woff2',
-  'privacidad.html', 'manifest.webmanifest', 'img/logo.jpg', 'img/muneco.jpg', 'icons/icon-192.png', 'icons/favicon-48.png',
+  'privacidad.html', 'manifest.webmanifest', 'img/logo.jpg', 'img/muneco.jpg', 'img/muneco-flotante.webp', 'icons/icon-192.png', 'icons/favicon-48.png',
   'js/vendor/firebase-13.4.0/firebase-app.js', 'js/vendor/firebase-13.4.0/firebase-auth.js', 'js/vendor/firebase-13.4.0/firebase-firestore.js'];
 
 self.addEventListener('install', e => {

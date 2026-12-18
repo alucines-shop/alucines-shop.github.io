@@ -237,3 +237,9 @@ a.btn { text-decoration: none; }
 /* Barra de 6 (2026-12-18): Inicio · Inventario · Vender · Caja · Ventas · Más */
 @media (max-width: 1023px) { .pestanas { grid-template-columns: repeat(6, minmax(0, 1fr)); padding-inline: 2px; } .pestana { font-size: 11px; } }
 .ventas-hoy { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-3); flex-wrap: wrap; margin-bottom: var(--espacio-4); }
+/* Muñeco flotando en el fondo (js/flotante.js): detrás del contenido, en todas las pantallas. */
+.flotante { position: fixed; left: 0; top: 0; z-index: 0; width: auto; height: 150px; pointer-events: none; user-select: none;
+  opacity: .55; filter: drop-shadow(0 0 18px rgba(247, 182, 207, .35)); will-change: transform; }
+@media (min-width: 1024px) { .flotante { height: 210px; } }
+.flotante--quieto { left: auto; right: 4%; top: 30%; transform: rotate(-12deg); }
+body.arrancando .flotante { opacity: 0; }
