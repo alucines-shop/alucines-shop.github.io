@@ -211,12 +211,13 @@ $$('#barra button').forEach(b => b.addEventListener('click', () => { subvista = 
 
 function ir(t) {
   pestana = t;
+  if (t === 'ventas') Ventas.cargarMes();
   $$('#barra button').forEach(b => b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   pintar();
   window.scrollTo(0, 0);
 }
 
-const TITULOS = { inicio: 'Inicio', ganancias: 'Socias y ganancias', socia: 'Socia', comparativa: 'Total y comparativa', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', conteo: 'Contar inventario' };
+const TITULOS = { inicio: 'Inicio', ganancias: 'Socias y ganancias', socia: 'Socia', comparativa: 'Total y comparativa', inventario: 'Inventario', vender: 'Vender', clientas: 'Clientas', mas: 'Más', cuentas: 'Cuentas', pendientes: 'Sin subir', papelera: 'Papelera', caja: 'Caja', ventas: 'Ventas', folios: 'Todas las ventas', ventasSocia: 'Ventas de la socia', conteo: 'Contar inventario' };
 
 // ===== Sin internet: aviso arriba ("Sin conexión · N pendientes" / "Conflicto") =====
 // navigator.onLine es solo una pista (puede decir "sí" sin señal real); lo que manda es la lista de pendientes.
@@ -267,7 +268,8 @@ function pronto(ico, txt) {
   return [h('div', { class: 'vacio' },
     h('div', { class: 'vacio-ilustracion' }, icono(ico)), h('h3', null, 'Muy pronto'), h('p', null, txt))];
 }
-const abrirVentas = () => { abrir('ventas'); Ventas.cargarMes(); };
+const abrirVentas = () => { subvista = null; ir('ventas'); };
+const abrirFolios = () => { abrir('folios'); Ventas.cargarMes(); };
 const abrirGanancias = () => { abrir('ganancias'); Ventas.cargarMes(); };
 const volver = () => h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver');
 const abrir = sv => { subvista = sv; pintar(); window.scrollTo(0, 0); };
@@ -291,8 +293,8 @@ const VISTAS = {
         kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrirVentas() }),
         esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancias generales', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
           pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes · toca para ver a cada socia', tipo: 'ok', onclick: abrirGanancias }),
-        kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(deben.cent), pie: deben.n === 1 ? '1 clienta' : `${deben.n} clientas`, tipo: 'error', onclick: () => ir('clientas') }),
-        kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
+        kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(deben.cent), pie: deben.n === 1 ? '1 clienta' : `${deben.n} clientas`, tipo: 'error', onclick: () => abrir('clientas') }),
+        kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => abrir('clientas') }),
         kpi({ ico: 'package-check', tit: 'Existencias', valor: String(Inv.existencias()), pie: 'Piezas en tienda', onclick: () => ir('inventario') }),
         kpi({ ico: 'hourglass', tit: 'Por liberar ML / Amazon', valor: pesos(0), pie: 'Esperan depósito', tipo: 'info ancho' }),
       ),
@@ -304,10 +306,12 @@ const VISTAS = {
     if (!esAdmin()) return pronto('lock', 'Solo un administrador puede ver la papelera.');
     return [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Inv.papelera()];
   },
-  caja: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver a Más'), ...Caja.vista()],
+  caja: Caja.vista,
   vender: Ventas.vista,
-  ventas: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'), ...Ventas.lista()],
-  clientas: Clientas.vista,
+  ventas: () => Ventas.porSocia(abrirFolios),
+  folios: () => [volver(), ...Ventas.lista()],
+  ventasSocia: () => Ventas.ventasDeSocia(),
+  clientas: () => [volver(), ...Clientas.vista()],
   conteo: () => [volver(), ...Conteo.vista()],
   // Ganancias de la tienda y de cada socia: solo admin (como en 0.10.0).
   ganancias: () => esAdmin() ? [volver(), ...Ventas.ganancias()] : [volver()],
@@ -318,14 +322,13 @@ const VISTAS = {
     const n = S.solicitudes.length;
     return [
       h('div', { class: 'mosaicos' },
-        menu('calculator', 'Caja', Caja.resumenMenu(), () => abrir('caja')),
+        menu('users', 'Clientas', 'Deudas, abonos y apartados', () => abrir('clientas')),
         menu('list-checks', 'Contar inventario', 'Con el lector o la cámara', () => abrir('conteo')),
         m('plane-landing', 'Compras EE. UU.', 'Costo real por pieza'),
         m('truck', 'Envíos', 'Por empacar y enviados'),
         m('wallet', 'Gastos', 'Renta, empaque, publicidad'),
         m('store', 'Mercado Libre', 'Publicaciones y ventas'),
         m('warehouse', 'Amazon', 'Publicaciones y depósitos'),
-        menu('receipt-text', 'Ventas', 'Las de este mes', () => abrirVentas()),
         m('arrow-left-right', 'Cambios y devoluciones', 'Tallas y defectos'),
         m('badge-percent', 'Promociones', 'Descuentos con fecha'),
         esAdmin() && menu('users', 'Socias y ganancias', 'Lo de cada una y el total', abrirGanancias),

@@ -197,7 +197,7 @@ a.btn { text-decoration: none; }
 .socia-av--chico { --tam: 22px; font-size: 10px; border-width: 1.5px; }
 .socia-av--grande { --tam: 72px; font-size: var(--texto-24); border-width: 3px; }
 /* Tonos sin significado de estado (no verde "disponible" ni ámbar "apartada"). */
-.aro-0 { --aro: var(--color-marca); } .aro-1 { --aro: #9EC5FF; } .aro-2 { --aro: #C8A8FF; } .aro-3 { --aro: #F2F2F2; }
+.aro-0 { --aro: var(--tono-0); } .aro-1 { --aro: var(--tono-1); } .aro-2 { --aro: var(--tono-2); } .aro-3 { --aro: var(--tono-3); } .aro-4 { --aro: var(--tono-4); } .aro-5 { --aro: var(--tono-5); }
 .chip-duena { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-texto-suave); }
 .ganancias-total { font-size: var(--texto-32, 32px); }
 .fila-socia { align-items: center; }
@@ -221,3 +221,19 @@ a.btn { text-decoration: none; }
 .filtros .filtro { min-height: 44px; }
 .barra-busqueda > .filtros { grid-column: 1 / -1; }
 .intro-socias { margin-bottom: var(--espacio-4); }
+/* Color de cada socia (pedido de la dueña 2026-12-18): el recuadro de datos del mosaico va de su color. Pasteles con texto oscuro. */
+:root { --tono-0: #F7B6CF; --tono-1: #A9CBFF; --tono-2: #CDB4FF; --tono-3: #FFCBA4; --tono-4: #FFE9A8; --tono-5: #E4E4E7; }
+.tono-0 { --tono: var(--tono-0); } .tono-1 { --tono: var(--tono-1); } .tono-2 { --tono: var(--tono-2); }
+.tono-3 { --tono: var(--tono-3); } .tono-4 { --tono: var(--tono-4); } .tono-5 { --tono: var(--tono-5); }
+.mosaico[class*="tono-"] .mosaico-cuerpo { background: var(--tono); color: #1B1B1F; }
+.mosaico[class*="tono-"] .mosaico-cuerpo :is(.mosaico-marca, .mosaico-nombre, .dinero, .chip-duena, .rotulo-chico, .tenue) { color: #1B1B1F; }
+.mosaico[class*="tono-"] .mosaico-marca { opacity: .8; }
+.mosaico[class*="tono-"] .talla { background: rgba(255, 255, 255, .7); color: #1B1B1F; border-color: rgba(0, 0, 0, .15); }
+.mosaico[class*="tono-"] .talla--disp { color: #14532D; border-color: #15803D; }
+.mosaico[class*="tono-"] .talla--apartada { color: #78350F; border-color: #B45309; }
+.mosaico[class*="tono-"] .talla--publicada { color: #1E3A8A; border-color: #1D4ED8; }
+.mosaico[class*="tono-"] .talla--vendida { color: #991B1B; border-color: #B91C1C; }
+.mosaico[class*="tono-"] .socia-av { background: #1B1B1F; color: var(--tono); border-color: #1B1B1F; }
+/* Barra de 6 (2026-12-18): Inicio · Inventario · Vender · Caja · Ventas · Más */
+@media (max-width: 1023px) { .pestanas { grid-template-columns: repeat(6, minmax(0, 1fr)); padding-inline: 2px; } .pestana { font-size: 11px; } }
+.ventas-hoy { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-3); flex-wrap: wrap; margin-bottom: var(--espacio-4); }

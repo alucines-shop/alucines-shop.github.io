@@ -8,6 +8,8 @@ Cada publicación sube `VERSION` en `js/version.js` (el `CACHE` de `sw.js` sale 
 - La venta es una sola; cada línea copia la socia de su pieza. Al cobrar: "Se acreditó a cada socia", una línea por persona. El ticket no lleva nombres.
 - Más → Socias y ganancias: un mosaico por socia (abre su perfil: ganancia, vendido, en tienda, lo que vendió, "Ver su inventario") y uno con el total y la comparativa.
 - Inicio: "Ganancias generales" para todos. Inventario: filtro y chip por socia. Avatares con tono por lugar en la lista y sin colores de estado.
+- (2026-12-18, pedido de la dueña) Cada socia tiene su color: el recuadro de datos de sus mosaicos va de ese color (6 pasteles con texto oscuro).
+- Barra de abajo: Inicio · Inventario · Vender · Caja · Ventas · Más (Clientas pasa a Más). Ventas: "Vendido hoy" y un mosaico por socia; al tocarlo, sus ventas de hoy y las recientes ("0 ventas hoy" si no hay). "Todas las ventas" abre la lista de folios.
 - Reglas: colección `socias`; `socia` obligatoria y activa al dar de alta productos y piezas; inmutable salvo admin. Sin rol "socia".
 
 ## 0.10.0 — 2026-12-16 (lector de códigos de barras)

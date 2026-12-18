@@ -2,7 +2,7 @@
 // Cada pieza física es un documento en piezas/ con su estado; las tallas del mosaico se cuentan de las piezas vivas.
 // Todo lo que entra o sale deja su renglón en movimientos/ (kardex, solo se agrega).
 import { h, avisar, revisarCampos, hoja } from './ui.js';
-import { icono, avatar } from './iconos.js';
+import { icono, avatar, tonoDe } from './iconos.js';
 import { pesos, aCent } from './dinero.js';
 import { diaDe } from './fechas.js';
 import * as P from './pendientes.js';
@@ -92,7 +92,7 @@ const nombreDe = (id, guardado) => ctx.socias().find(s => s.id === id)?.nombre |
 export const chipDuena = (uid, nombre) => (nombre = uid && nombreDe(uid, nombre), h('span', { class: 'chip-duena' }, uid ? avatar(nombre, uid, true) : icono('user-round', { tam: 16 }),
   uid ? primerNombre(nombre) : 'Sin asignar'));
 export function mosaico(p, alTocar = () => abrirProducto(p)) {
-  return h('button', { type: 'button', class: 'mosaico', 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}, de ${p.sociaNombre || 'nadie todavía'}`, onclick: alTocar },
+  return h('button', { type: 'button', class: 'mosaico' + (p.socia ? ' tono-' + tonoDe(p.socia) : ''), 'aria-label': `${p.marca} ${p.modelo}, ${pesos(p.precioCent)}, de ${p.sociaNombre || 'nadie todavía'}`, onclick: alTocar },
     vitrina(p),
     h('div', { class: 'mosaico-cuerpo' },
       h('span', { class: 'mosaico-marca' }, p.marca),

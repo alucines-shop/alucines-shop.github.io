@@ -1,7 +1,7 @@
 // Vender y lista de ventas (T8a/T8b): pagadas, o a cuenta de una clienta.
 // No hay contadores: lo vendido y la ganancia se suman de las ventas, así nunca se descuadran.
 import { h, avisar, revisarCampos, hoja } from './ui.js';
-import { icono, avatar } from './iconos.js';
+import { icono, avatar, tonoDe } from './iconos.js';
 import { pesos, aCent, pct } from './dinero.js';
 import { diaDe, mesDe } from './fechas.js';
 import * as P from './pendientes.js';
@@ -35,12 +35,12 @@ const vale = v => v.estado === 'pagada' || v.estado === 'credito';   // lo vendi
 // Para Inicio. La ganancia solo cuenta piezas con costo capturado.
 // Cada línea es de la socia dueña de su pieza (la venta guarda copia: el historial no se mueve).
 // porSocia: id ('-' = sin asignar) → { vendidoCent, gananciaCent, piezas, sinCosto, hoyCent, lineas } del mes.
-const vacia = () => ({ vendidoCent: 0, gananciaCent: 0, piezas: 0, sinCosto: 0, hoyCent: 0, lineas: [] });
+const vacia = () => ({ vendidoCent: 0, gananciaCent: 0, piezas: 0, sinCosto: 0, hoyCent: 0, hoyPiezas: 0, lineas: [] });
 export function resumen() {
   const hoy = diaDe(), mes = mesDe(), r = { hoyCent: 0, hoyPiezas: 0, gananciaCent: 0, sinCosto: 0, vendidoCent: 0, mes: S?.mes, porSocia: new Map() };
   const de = l => { const k = l.socia || '-'; if (!r.porSocia.has(k)) r.porSocia.set(k, { ...vacia(), nombre: l.sociaNombre || 'Sin asignar' }); return r.porSocia.get(k); };
   for (const v of S?.ventas || []) if (vale(v)) {
-    if (v.dia === hoy) { r.hoyCent += v.totalCent; r.hoyPiezas += v.lineas.length; for (const l of v.lineas) de(l).hoyCent += l.finalCent; }
+    if (v.dia === hoy) { r.hoyCent += v.totalCent; r.hoyPiezas += v.lineas.length; for (const l of v.lineas) { de(l).hoyCent += l.finalCent; de(l).hoyPiezas++; } }
     if (v.dia.startsWith(mes)) for (const l of v.lineas) {
       const d = de(l), g = l.costoCent > 0 ? l.finalCent - l.costoCent : null;
       d.vendidoCent += l.finalCent; r.vendidoCent += l.finalCent; d.piezas++; d.lineas.push({ ...l, dia: v.dia, ventaId: v.id, gananciaCent: g });
@@ -61,6 +61,7 @@ function personas(r) {
   return l.map(s => ({ ...s, ...(r.porSocia.get(s.id) || vacia()) }));
 }
 let sel = null;   // socia abierta en su perfil
+const tono = id => id && id !== '-' ? ' tono-' + tonoDe(id) : '';
 const cara = s => s.id === '-' ? h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('user-round')) : avatar(s.nombre, s.id, 'grande');
 const atras = () => h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => ctx.abrir('ganancias') }, icono('arrow-left'), 'Volver a Socias');
 
@@ -74,7 +75,7 @@ export function ganancias() {
         h('div', { class: 'mosaico-cuerpo' }, h('span', { class: 'iniciales socia-av socia-av--grande' }, icono('chart-column')),
           h('span', { class: 'mosaico-nombre' }, 'Total de la tienda'),
           h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, ganTxt(r.gananciaCent)), h('span', { class: 'rotulo-chico' }, 'Comparar a todas')))),
-      lista.map(s => h('button', { type: 'button', class: 'mosaico mosaico--socia', 'aria-label': `${s.nombre}: ganancia ${ganTxt(s.gananciaCent)}`, onclick: () => { sel = s.id; ctx.abrir('socia'); } },
+      lista.map(s => h('button', { type: 'button', class: 'mosaico mosaico--socia' + tono(s.id), 'aria-label': `${s.nombre}: ganancia ${ganTxt(s.gananciaCent)}`, onclick: () => { sel = s.id; ctx.abrir('socia'); } },
         h('div', { class: 'mosaico-cuerpo' }, cara(s), h('span', { class: 'mosaico-nombre' }, s.nombre),
           h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, ganTxt(s.gananciaCent)), h('span', { class: 'rotulo-chico' }, `${Inv.existenciasDe(s.id)} en tienda`))))),
       ctx.esAdmin() && h('button', { type: 'button', class: 'mosaico mosaico--socia mosaico--nueva', onclick: () => editarSocia() },
@@ -122,6 +123,43 @@ export function comparativa() {
         h('div', null, h('span', { class: 'rotulo-chico' }, 'Vendido'), h('span', { class: 'dinero' }, pesos(r.vendidoCent)))),
       h('p', { class: 'tenue' }, r.sinCosto ? `Falta capturar el costo de ${piezasTxt(r.sinCosto)}: esas no cuentan en la ganancia.` : 'Ganancia = lo cobrado menos lo que costó cada pieza.')),
     h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Comparativa'), filas.length ? filas.map(fila) : h('p', { class: 'tenue' }, 'Todavía no hay socias.')),
+  ];
+}
+
+// ===== Pestaña Ventas: como el stock. Lo vendido hoy y un mosaico por socia (abre sus ventas de hoy y las recientes) =====
+let selV = null;
+export function porSocia(abrirFolios) {
+  const r = resumen(), lista = personas(r);
+  return [
+    h('section', { class: 'tarjeta ventas-hoy' },
+      h('div', null, h('p', { class: 'rotulo' }, 'Vendido hoy'), h('div', { class: 'dinero ganancias-total' }, pesos(r.hoyCent)),
+        h('p', { class: 'tenue' }, piezasTxt(r.hoyPiezas))),
+      boton('secundario', 'receipt-text', 'Todas las ventas', abrirFolios)),
+    h('div', { class: 'mosaicos' }, lista.map(s => h('button', { type: 'button', class: 'mosaico mosaico--socia' + tono(s.id),
+        'aria-label': `${s.nombre}: vendido hoy ${pesos(s.hoyCent)}, ${piezasTxt(s.hoyPiezas)}`, onclick: () => { selV = s.id; ctx.abrir('ventasSocia'); } },
+      h('div', { class: 'mosaico-cuerpo' }, cara(s), h('span', { class: 'mosaico-nombre' }, s.nombre),
+        h('div', { class: 'mosaico-dato' }, h('span', { class: 'dinero' }, pesos(s.hoyCent)),
+          h('span', { class: 'rotulo-chico' }, s.hoyPiezas ? `${piezasTxt(s.hoyPiezas)} hoy` : '0 ventas hoy')))))),
+  ];
+}
+// Ventas de una socia: las de hoy y, abajo, las recientes (lo cargado: este mes y al menos 15 días). Cada fila abre su venta.
+export function ventasDeSocia() {
+  const r = resumen(), s = personas(r).find(x => x.id === selV), hoy = diaDe();
+  const atrasV = h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => ctx.ir('ventas') }, icono('arrow-left'), 'Volver a Ventas');
+  if (!s) return [atrasV, vacio('user-round', 'Esa socia ya no está', 'Vuelve a Ventas.')];
+  const suyas = [];
+  for (const v of S.ventas) if (vale(v)) for (const l of v.lineas) if ((l.socia || '-') === s.id) suyas.push({ l, v });
+  suyas.sort((a, b) => milis(b.v.creado) - milis(a.v.creado));
+  const deHoy = suyas.filter(x => x.v.dia === hoy), antes = suyas.filter(x => x.v.dia !== hoy).slice(0, 20);
+  const fila = ({ l, v }) => h('button', { type: 'button', class: 'fila fila--caja fila-socia', onclick: () => detalle(v) },
+    h('div', { class: 'fila-texto' }, h('b', null, l.desc), h('span', null, `Talla ${l.talla} · ${folioCorto(v.id)} · ${hora(v.creado)}`)),
+    h('span', { class: 'dinero' }, pesos(l.finalCent)));
+  return [atrasV,
+    h('div', { class: 'ficha-persona' }, cara(s), h('b', null, s.nombre)),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, `Hoy · ${pesos(s.hoyCent)} · ${piezasTxt(s.hoyPiezas)}`),
+      deHoy.length ? deHoy.map(fila) : h('p', { class: 'tenue' }, '0 ventas hoy.')),
+    h('section', { class: 'tarjeta' }, h('p', { class: 'rotulo' }, 'Ventas recientes'),
+      S.mes !== 'listo' ? h('p', { class: 'tenue' }, 'Cargando…') : antes.length ? antes.map(fila) : h('p', { class: 'tenue' }, 'Sin ventas en los últimos días.')),
   ];
 }
 
@@ -207,7 +245,7 @@ function elegirTalla(p) {
 // ===== Pantalla Vender =====
 export function vista() {
   const caja = Caja.miCaja();
-  if (!caja) return [vacio('calculator', 'Primero asigna tu caja', 'Para dar folio a las ventas, este celular necesita su caja.', boton('primario', 'calculator', 'Ir a Caja', () => ctx.abrir('caja')))];
+  if (!caja) return [vacio('calculator', 'Primero asigna tu caja', 'Para dar folio a las ventas, este celular necesita su caja.', boton('primario', 'calculator', 'Ir a Caja', () => ctx.ir('caja')))];
   const lineas = limpiarCarro();
   const conPiezas = Inv.activos().filter(p => [...Inv.tallasDe(p).values()].some(t => t.disp));
   const grid = h('div', { class: 'mosaicos' });

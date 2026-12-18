@@ -28,12 +28,13 @@ export function iniciales(nombre) {
   return el;
 }
 /** Avatar de una socia: iniciales con un aro de color fijo por persona (el color nunca va solo: siempre con nombre o iniciales). */
-// El tono sale del lugar de la socia en la lista (4 socias = 4 tonos distintos); si no está en la lista, de su id.
-const tonos = new Map();
-export const fijarTonos = ids => { tonos.clear(); ids.forEach((id, i) => tonos.set(id, i % 4)); };
+// El color sale del lugar de la socia en la lista (hasta 6 socias = 6 colores distintos); si no está en la lista, de su id.
+const tonos = new Map(), N_TONOS = 6;
+export const fijarTonos = ids => { tonos.clear(); ids.forEach((id, i) => tonos.set(id, i % N_TONOS)); };
+export const tonoDe = id => tonos.get(id) ?? [...String(id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % N_TONOS;
 export function avatar(nombre, uid, tam = false) {
   const el = iniciales(nombre);
-  const n = tonos.get(uid) ?? [...String(uid || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 4;
+  const n = tonoDe(uid);
   const chico = tam === true;
   el.classList.add('socia-av', 'aro-' + n);
   if (chico) el.classList.add('socia-av--chico');
