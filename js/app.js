@@ -289,7 +289,7 @@ const VISTAS = {
           icono('chevron-right', { clase: 'ico-fin' }))),
       h('div', { class: 'kpis' },
         kpi({ ico: 'receipt-text', tit: 'Vendido hoy', valor: pesos(v.hoyCent), pie: Ventas.piezasTxt(v.hoyPiezas), tipo: 'destacado', onclick: () => abrirVentas() }),
-        kpi({ ico: 'trending-up', tit: 'Ganancias generales', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
+        esAdmin() && kpi({ ico: 'trending-up', tit: 'Ganancias generales', valor: v.mes === 'listo' ? pesos(v.gananciaCent) : v.mes ? 'Cargando…' : 'Ver',
           pie: v.mes === 'listo' && v.sinCosto ? `Este mes · falta el costo de ${v.sinCosto}` : 'Este mes · toca para ver a cada socia', tipo: 'ok', onclick: abrirGanancias }),
         kpi({ ico: 'hand-coins', tit: 'Te deben', valor: pesos(deben.cent), pie: deben.n === 1 ? '1 clienta' : `${deben.n} clientas`, tipo: 'error', onclick: () => ir('clientas') }),
         kpi({ ico: 'calendar-clock', tit: 'Apartados', valor: '0', pie: 'Abiertos', tipo: 'aviso', onclick: () => ir('clientas') }),
@@ -309,9 +309,10 @@ const VISTAS = {
   ventas: () => [h('button', { type: 'button', class: 'btn btn--fantasma volver', onclick: () => { subvista = null; pintar(); } }, icono('arrow-left'), 'Volver'), ...Ventas.lista()],
   clientas: Clientas.vista,
   conteo: () => [volver(), ...Conteo.vista()],
-  ganancias: () => [volver(), ...Ventas.ganancias()],
-  socia: () => Ventas.perfil(),
-  comparativa: () => Ventas.comparativa(),
+  // Ganancias de la tienda y de cada socia: solo admin (como en 0.10.0).
+  ganancias: () => esAdmin() ? [volver(), ...Ventas.ganancias()] : [volver()],
+  socia: () => esAdmin() ? Ventas.perfil() : [volver()],
+  comparativa: () => esAdmin() ? Ventas.comparativa() : [volver()],
   mas() {
     const m = (ico, tit, sub) => menu(ico, tit, sub, () => avisar('Este apartado viene muy pronto.'));
     const n = S.solicitudes.length;
@@ -327,7 +328,7 @@ const VISTAS = {
         menu('receipt-text', 'Ventas', 'Las de este mes', () => abrirVentas()),
         m('arrow-left-right', 'Cambios y devoluciones', 'Tallas y defectos'),
         m('badge-percent', 'Promociones', 'Descuentos con fecha'),
-        menu('users', 'Socias y ganancias', 'Lo de cada una y el total', abrirGanancias),
+        esAdmin() && menu('users', 'Socias y ganancias', 'Lo de cada una y el total', abrirGanancias),
         m('database-backup', 'Respaldo', 'Descargar en Excel'),
         esAdmin() && menu('trash-2', 'Papelera', 'Recuperar lo borrado', () => abrir('papelera')),
         esAdmin() && menu('user-cog', 'Cuentas', n ? `${n} por aprobar` : 'Quién puede entrar', () => abrir('cuentas'), n > 0),
